@@ -18,25 +18,15 @@ const SECURITIES = [
 ];
 
 const ACCOUNTS = [
-  { id: 'ET93ETHF00134994', name: 'Yohannes Assefa Deme', type: 'Individual · Margin', cash: 0, buying: 0, holdings: 25 },
-  { id: 'ET93ETHF00134995', name: 'Yohannes Assefa Deme', type: 'Individual · Cash', cash: 12450, buying: 12450, holdings: 0 },
+  { id: 'DEMO-2047', name: 'Demo Investor', type: 'Individual · Margin', cash: 0, buying: 0, holdings: 18 },
+  { id: 'DEMO-8053', name: 'Demo Investor', type: 'Individual · Cash', cash: 8750, buying: 8750, holdings: 0 },
 ];
-
-const PORTFOLIO = {
-  invested: 34544.08,
-  current: 46500.00,
-  gain: 11955.92,
-  gainPct: 34.61,
-  dayGain: 0,
-  dayPct: 0,
-  totalVolume: 25,
-  foreign: 0,
-};
-
 const HOLDINGS = [
-  { sym: 'BOAX', name: 'Bank of Abyssinia', qty: 25, avg: 1381.76, last: 1860.00, low: 1860, high: 1860 },
+  { sym: 'WGBX', name: 'Wegagen Bank', qty: 18, avg: 975.50, last: 1110 },
 ];
-
+const invested = HOLDINGS.reduce((sum, h) => sum + h.qty * h.avg, 0);
+const current = HOLDINGS.reduce((sum, h) => sum + h.qty * h.last, 0);
+const PORTFOLIO = { invested, current, gain: current - invested, gainPct: (current / invested - 1) * 100, dayGain: 0 };
 const REPORT_SUBS = {
   orders: ['Pending', 'Working', 'Executed', 'Event log'],
   market: ['Summary', 'Securities', 'Turnover'],
@@ -49,12 +39,12 @@ const REPORT_TITLES = {
   orders: 'Order activity report',
   market: 'Market activity report',
   trading: 'Trading summary report',
-  obligation: 'Client money obligation',
+  obligation: 'Obligation report',
   levies: 'Levies & fees report',
 };
 
 const state = {
-  screen: 'login',
+  screen: 'watchlist',
   accountIndex: 0,
   marketSegment: 'equities',
   marketSort: 'gainers',
@@ -62,19 +52,22 @@ const state = {
   favorites: new Set(['WGBX']),
   portfolioTab: 'overview',
   selectedSymbol: null,
+  previewRange: '1D',
+  balanceHidden: false,
+  side: 'Buy',
   orderTab: 'details',
   chartSymbol: 'WGBX',
   chartRange: '1W',
   chartType: 'candle',
   reportType: 'obligation',
-  reportSub: 'client money',
+  reportSub: 'Client money',
   reportGenerated: false,
   orders: [],
   fullscreen: false,
   messages: [
-    { icon: 'i-spark', title: 'Order executed', text: 'Your buy order for 25 BOAX shares was filled at ETB 1,860.00.', time: 'Today · 14:52', unread: true },
+    { icon: 'i-check', title: 'Order executed', text: 'A sample buy order for 18 WGBX shares was filled at ETB 975.50.', time: 'Today · 14:52', unread: true },
     { icon: 'i-info', title: 'Market notice', text: 'The trading session closes at 15:00 EAT. Please submit orders before close.', time: 'Today · 09:15', unread: true },
-    { icon: 'i-shield', title: 'Security alert', text: 'A new sign-in to your account was detected from Chrome on Windows.', time: 'Yesterday · 18:04', unread: false },
+    { icon: 'i-shield', title: 'Security alert', text: 'This sample alert shows where new sign-ins would appear.', time: 'Yesterday · 18:04', unread: false },
   ],
 };
 
@@ -122,7 +115,7 @@ function announce(msg) {
 const ROUTE = { login: 'login', watchlist: 'markets', portfolio: 'portfolio', chart: 'charts', order: 'trade', reports: 'reports' };
 const ROUTE_REV = Object.fromEntries(Object.entries(ROUTE).map(([k, v]) => [v, k]));
 const SCREEN_LABEL = { login: 'Sign in', watchlist: 'Markets', portfolio: 'Portfolio', chart: 'Charts', order: 'Trade', reports: 'Reports' };
-let sheetReturnFocus = null;
+
 
 function focusScreen(name) {
   const screen = $('.screen[data-screen="' + name + '"]');
@@ -152,9 +145,13 @@ function focusFirstInvalid(root) {
   if (first) { first.focus(); return true; }
   return false;
 }
+function currentRoute() {
+  const key = location.hash.replace(/^#\/?/, '');
+  return Object.hasOwn(ROUTE_REV, key) ? ROUTE_REV[key] : 'watchlist';
+}
+
 function routeFromHash() {
-  const key = (location.hash.replace(/^#\/?/, '') || 'login');
-  const name = ROUTE_REV[key] || 'login';
+  const name = currentRoute();
   if (name !== state.screen) navigate(name, { fromHash: true });
 }
 
@@ -164,7 +161,7 @@ function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme;
   const meta = $('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', theme === 'dark' ? '#0b1120' : '#f6f8fa');
+  if (meta) meta.setAttribute('content', theme === 'dark' ? '#0d1717' : '#f4f6f5');
   try { localStorage.setItem('esx-theme', theme); } catch (e) { /* storage disabled */ }
   $$('.theme-toggle').forEach(b => b.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false'));
   $$('.theme-toggle use').forEach(u => u.setAttribute('href', theme === 'dark' ? '#i-sun' : '#i-moon'));
@@ -194,101 +191,187 @@ function toast(msg, ic = 'i-check') {
 
 /* ---------------- Navigation ---------------- */
 
-const NAV_SCREENS = ['watchlist', 'chart', 'order', 'reports'];
-
 function navigate(name, opts = {}) {
+  if (state.fullscreen) exitFullscreen();
+  closeSheet();
   state.screen = name;
-  if (state.fullscreen && name !== 'chart') exitFullscreen();
-  closeSheet(true, false);
+  $('#topbar').hidden = name === 'login';
   $$('.screen').forEach(s => s.classList.toggle('is-active', s.dataset.screen === name));
-  $('#tabbar').style.display = NAV_SCREENS.includes(name) ? 'grid' : 'none';
   $$('.tabbar-item').forEach(b => {
-    const on = b.dataset.nav === name;
-    b.classList.toggle('is-active', on);
-    if (on) b.setAttribute('aria-current', 'page');
+    if (b.dataset.nav === name) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   });
-  $('#view-portfolio').classList.toggle('is-hidden', name !== 'watchlist');
-  $('#viewport').scrollTop = 0;
+  document.title = SCREEN_LABEL[name] + ' · ESX';
+  if (name === 'watchlist') renderFeature();
+  if (name === 'portfolio') renderPortfolio();
   if (name === 'chart') renderChart();
-  if (!opts.fromHash && !opts.replace) {
-    try { history.pushState({ screen: name }, '', '#/' + (ROUTE[name] || name)); } catch (e) { /* file:// restrictions */ }
+  if (name === 'order') selectSymbol(state.chartSymbol);
+  if (!opts.fromHash && location.hash !== '#/' + ROUTE[name]) {
+    try { history.pushState({ screen: name }, '', '#/' + ROUTE[name]); } catch { /* file preview */ }
   }
-  announce(SCREEN_LABEL[name] + ' screen');
+  window.scrollTo(0, 0);
   if (!opts.noFocus) focusScreen(name);
 }
 
-/* ---------------- Sheets ---------------- */
-
-let openSheetName = null;
+/* ---------------- Dialogs ---------------- */
 function openSheet(name) {
-  const returnTo = document.activeElement;
-  closeSheet(true, false);
+  closeSheet();
   const sheet = $('#sheet-' + name);
-  if (!sheet) return;
-  sheetReturnFocus = returnTo && returnTo !== document.body ? returnTo : null;
-  openSheetName = name;
-  $('#backdrop').classList.add('is-open');
-  sheet.classList.add('is-open');
-  if (name === 'symbol') renderSymbolList();
+  if (name === 'symbol') {
+    $('#symbol-search').value = '';
+    renderSymbolList();
+  }
   if (name === 'account') renderAccountList();
-  const first = sheet.querySelector('input,button,[tabindex]:not([tabindex="-1"])');
-  if (first) requestAnimationFrame(() => { try { first.focus({ preventScroll: true }); } catch (e) { first.focus(); } });
-  announce((sheet.querySelector('h3') ? sheet.querySelector('h3').textContent : 'Panel') + ' opened');
+  sheet.showModal();
 }
-function closeSheet(instant = false, restore = true) {
-  if (openSheetName) {
-    const sheet = $('#sheet-' + openSheetName);
-    if (sheet) sheet.classList.remove('is-open');
-  }
-  openSheetName = null;
-  $('#backdrop').classList.remove('is-open');
-  if (instant) $$('.sheet').forEach(s => s.classList.remove('is-open'));
-  if (restore && sheetReturnFocus && document.contains(sheetReturnFocus)) {
-    try { sheetReturnFocus.focus({ preventScroll: true }); } catch (e) { sheetReturnFocus.focus(); }
-  }
-  sheetReturnFocus = null;
+
+function closeSheet() {
+  $('dialog[open]')?.close();
 }
+
 function showInfo(title, html) {
   $('#info-title').textContent = title;
   $('#info-body').innerHTML = `<div class="info-text">${html}</div>`;
   openSheet('info');
 }
 
-/* ---------------- Watchlist ---------------- */
+/* ---------------- Shared quote components ---------------- */
+const LOGOS = {
+  AWIN: 'awash-insurance.png',
+  WGBX: 'wegagen-bank.svg',
+  BOAX: 'bank-of-abyssinia.png',
+  TELE: 'ethio-telecom.png',
+  GDAB: 'global-insurance.png',
+  AWAB: 'awash-bank.svg',
+};
 
-function renderSummary() {
-  const grid = $('#summary-grid');
-  grid.innerHTML = `
-    <div class="summary-card">
-      <div class="summary-card__top"><span class="summary-card__name">Mainboard</span><span class="summary-card__status">Open</span></div>
-      <div class="summary-card__rows">
-        <div class="summary-card__row"><span>Trades</span><b>18</b></div>
-        <div class="summary-card__row"><span>Volume</span><b>2,430</b></div>
-        <div class="summary-card__row"><span>Value</span><b>1,598,574</b></div>
-      </div>
-    </div>
-    <div class="summary-card summary-card--alt">
-      <div class="summary-card__top"><span class="summary-card__name">Debt market</span><span class="summary-card__status">Open</span></div>
-      <div class="summary-card__rows">
-        <div class="summary-card__row"><span>Trades</span><b>0</b></div>
-        <div class="summary-card__row"><span>Volume</span><b>0</b></div>
-        <div class="summary-card__row"><span>Value</span><b>—</b></div>
-      </div>
-    </div>`;
+function mark(sym) {
+  return `<img class="mark" src="logos/${LOGOS[sym]}" width="38" height="38" alt="">`;
 }
 
-function sparkline(sym, up) {
-  const rand = seeded(hash(sym));
-  const pts = [];
-  let v = 50;
-  for (let i = 0; i < 18; i++) {
-    v += (rand() - (up ? 0.38 : 0.62)) * 14;
-    v = Math.max(8, Math.min(58, v));
-    pts.push(v);
-  }
-  const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${(i / 17 * 72 + 1).toFixed(1)},${(60 - p).toFixed(1)}`).join(' ');
-  return `<svg class="spark" viewBox="0 0 74 24" preserveAspectRatio="none"><path d="${d}" stroke="${up ? 'var(--pos)' : 'var(--neg)'}"/></svg>`;
+function instrument(s, picker = true) {
+  return `${mark(s.sym)}<span class="ticker"><b>${s.sym}${picker ? icon('i-chevron-down') : ''}</b><span>${s.name}</span></span>`;
+}
+
+function favorite(sym) {
+  const on = state.favorites.has(sym);
+  return `<button class="icon-btn star-btn" data-fav="${sym}" aria-pressed="${on}" aria-label="${on ? 'Remove' : 'Add'} ${sym} ${on ? 'from' : 'to'} favorites">${icon('i-star')}</button>`;
+}
+
+function delta(change, percent, label = '') {
+  return `<span class="change ${change >= 0 ? 'up' : 'down'}">${icon('i-up-right')}${sign(change)} (${pct(percent)})</span>${label ? `<span class="period">${label}</span>` : ''}`;
+}
+
+function priceLine(price, change, percent, period) {
+  return `<span class="amount">${money(price)} <small>ETB</small></span>${delta(change, percent, period)}`;
+}
+
+function stat(label, value, cls = '') {
+  return `<div><span>${label}</span><b class="${cls}">${value}</b></div>`;
+}
+
+function emptyBlock(title, sub, ic) {
+  return `<div class="empty">${icon(ic)}<b>${title}</b><p>${sub}</p></div>`;
+}
+
+const RANGE_LABELS = {
+  '1D': ['09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00'],
+  '1W': ['16 Nov', '17 Nov', '18 Nov', '19 Nov', '20 Nov'],
+  '1M': ['20 Oct', '28 Oct', '5 Nov', '13 Nov', '20 Nov'],
+  '3M': ['20 Aug', '10 Sep', '4 Oct', '26 Oct', '20 Nov'],
+  '1Y': ['Nov 25', 'Feb 26', 'May 26', 'Aug 26', 'Nov 26'],
+  ALL: ['Jan 25', 'Jun 25', 'Nov 25', 'Apr 26', 'Nov 26'],
+};
+const RANGE_TEXT = { '1D': 'Today', '1W': '1 week', '1M': '1 month', '3M': '3 months', '1Y': '1 year', ALL: 'All time' };
+const RANGE_RETURN = { '1W': 0.86, '1M': 3.42, '3M': 4.91, '1Y': 9.74, ALL: 14.28 };
+
+function rangeStart(s, range) {
+  return range === '1D' ? s.price - s.change : s.price / (1 + RANGE_RETURN[range] / 100);
+}
+
+// Reproducible demo history anchored to the selected quote at both ends.
+function priceHistory(key, start, end, count) {
+  const rand = seeded(hash(key + ':price'));
+  const path = [0];
+  for (let i = 1; i < count; i++) path.push(path[i - 1] + rand() - .5);
+  const amplitude = Math.max(start * .003, Math.abs(end - start) * .42);
+  return path.map((p, i) => {
+    const t = i / (count - 1);
+    return start + t * (end - start) + (p - t * path[count - 1]) * amplitude * Math.sqrt(32 / count);
+  });
+}
+
+function axisLabels(labels, x, y, width) {
+  return labels.map((label, i) => {
+    if (width < 390 && i % 2) return '';
+    const anchor = i === 0 ? 'start' : i === labels.length - 1 ? 'end' : 'middle';
+    return `<text x="${x + width * i / (labels.length - 1)}" y="${y}" text-anchor="${anchor}">${label}</text>`;
+  }).join('');
+}
+
+function linePlot(el, values, labels, title) {
+  const w = el.clientWidth, h = el.clientHeight;
+  if (!w || !h) return;
+  const right = w - (Math.max(...values) >= 10000 ? 76 : 62);
+  const low = Math.min(...values), high = Math.max(...values);
+  const span = high - low;
+  const step = (span || 1) / 3;
+  const X = i => 1 + i / (values.length - 1) * (right - 2);
+  const Y = p => span ? 12 + (high - p) / span * (h - 52) : (h - 28) / 2;
+  const path = values.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(p).toFixed(1)}`).join(' ');
+  const id = el.id + '-fill';
+  const x = X(values.length - 1), y = Y(values.at(-1));
+  const grid = (span ? [0, 1, 2, 3] : [0]).map(i => {
+    const p = high - step * i;
+    return `<path d="M0 ${Y(p)}H${right}" stroke="var(--chart-grid)" stroke-dasharray="3 4"/>
+      <text x="${w - 1}" y="${Y(p) + 4}" text-anchor="end">${money(p, step > 30 ? 0 : 2)}</text>`;
+  }).join('');
+  el.classList.toggle('negative', values.at(-1) < values[0]);
+  el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${title}, ${money(values[0])} to ${money(values.at(-1))} ETB">
+    <defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="currentColor" stop-opacity=".19"/><stop offset="1" stop-color="currentColor" stop-opacity=".01"/>
+    </linearGradient></defs>
+    ${grid}${axisLabels(labels, 1, h - 4, right - 2)}
+    <path d="${path}V${h - 26}H1Z" fill="url(#${id})"/>
+    <path d="${path}" stroke="currentColor" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="${x}" cy="${y}" r="8" fill="currentColor" opacity=".16"/>
+    <circle cx="${x}" cy="${y}" r="4.5" fill="currentColor" stroke="var(--surface)" stroke-width="2"/>
+  </svg>`;
+  el.onpointermove = e => {
+    const i = Math.max(0, Math.min(values.length - 1, Math.round(e.offsetX / right * (values.length - 1))));
+    let tip = $('.plot-tip', el);
+    if (!tip) {
+      tip = document.createElement('div');
+      tip.className = 'plot-tip';
+      el.appendChild(tip);
+    }
+    tip.style.left = X(i) + 'px';
+    tip.innerHTML = `<span style="left:${Math.max(48, Math.min(X(i), w - 48)) - X(i)}px">${money(values[i])}</span>`;
+  };
+  el.onpointerleave = () => $('.plot-tip', el)?.remove();
+}
+
+/* ---------------- Markets ---------------- */
+function renderFeature() {
+  const s = sec(state.chartSymbol), range = state.previewRange;
+  const start = rangeStart(s, range);
+  $('#featured-symbol').innerHTML = instrument(s);
+  $('#featured-price').innerHTML = priceLine(s.price, s.price - start, (s.price / start - 1) * 100, RANGE_TEXT[range]);
+  linePlot($('#featured-plot'), priceHistory(s.sym + range, start, s.price, 140), RANGE_LABELS[range], s.name);
+}
+
+function renderSummary() {
+  const main = $('#board').value === 'Mainboard';
+  $('#summary-grid').innerHTML = stat('Trades', main ? '18' : '0') +
+    stat('Volume', main ? '2,430' : '0') + stat('Value (ETB)', main ? '1,598,574' : '—');
+}
+
+function sparkline(s) {
+  const prices = priceHistory(s.sym + '1D', s.price - s.change, s.price, 140);
+  const points = Array.from({ length: 38 }, (_, i) => prices[Math.round(i * (prices.length - 1) / 37)]);
+  const lo = Math.min(...points), span = Math.max(...points) - lo || 1;
+  const path = points.map((p, i) => `${i ? 'L' : 'M'}${i * 2 + 1},${(25 - (p - lo) / span * 22).toFixed(1)}`).join('');
+  return `<svg class="spark ${s.change >= 0 ? 'up' : 'down'}" aria-hidden="true" viewBox="0 0 76 28"><path d="${path}"/></svg>`;
 }
 
 function visibleSecurities() {
@@ -308,152 +391,89 @@ function renderSecurities() {
   const list = visibleSecurities();
   const el = $('#security-list');
   if (!list.length) {
-    el.innerHTML = emptyBlock(
-      state.marketSegment === 'etfs' ? 'No ETFs listed yet' :
-      state.marketSegment === 'favorites' ? 'No favorites yet' : 'No matching securities',
-      state.marketSegment === 'favorites' ? 'Tap the star beside a security to add it here.' : 'Try a different search term or filter.',
-      'i-star'
-    );
+    if (state.search.trim()) el.innerHTML = emptyBlock('No matches', 'Try another company name or symbol.', 'i-search');
+    else if (state.marketSegment === 'favorites') el.innerHTML = emptyBlock('No favorites yet', 'Select the star next to a security to save it here.', 'i-star');
+    else el.innerHTML = emptyBlock('No ETFs listed', 'Choose a different asset class to see securities.', 'i-markets');
     return;
   }
-  el.innerHTML = list.map(s => {
-    const up = s.change >= 0;
-    const bid = up ? s.price - (s.price * 0.004) : s.price - 2;
-    const ask = up ? s.price + 2 : s.price + (s.price * 0.004);
-    const fav = state.favorites.has(s.sym);
-    return `
-      <article class="security" data-sym="${s.sym}" tabindex="0" role="button" aria-label="${s.sym}, ${s.name}, ${money(s.price)} ETB, ${pct(s.pct)} — open chart">
-        <div class="sec-top">
-          <button class="star-btn ${fav ? 'is-on' : ''}" data-fav="${s.sym}" aria-pressed="${fav}" aria-label="${fav ? 'Remove' : 'Add'} ${s.sym} ${fav ? 'from' : 'to'} favorites">${icon('i-star')}</button>
-          <div class="sec-id">
-            <div class="sec-symbol">${s.sym} <span class="sec-board">${s.board}</span></div>
-            <div class="sec-name">${s.name}</div>
-          </div>
-          <div class="sec-price">
-            <b>${money(s.price)}</b>
-            <span class="change-pill ${up ? 'change-pill--up' : 'change-pill--down'}">${icon(up ? 'i-arrow-up' : 'i-arrow-down')}${pct(s.pct)}</span>
-          </div>
-        </div>
-        <div class="sec-bottom">
-          <div class="sec-meta">
-            <span>Vol <b>${money(s.vol, 0)}</b></span>
-            <span>Bid <b>${money(bid)}</b></span>
-            <span>Ask <b>${money(ask)}</b></span>
-          </div>
-          ${sparkline(s.sym, up)}
-        </div>
-      </article>`;
-  }).join('');
+  el.innerHTML = list.map(s => `
+    <div class="security-row">
+      ${favorite(s.sym)}
+      <button class="security quote-grid" data-sym="${s.sym}" aria-label="${s.name}, ${s.sym}, ETB ${money(s.price)}, ${pct(s.pct)}, bid ${money(bid(s))}, ask ${money(ask(s))}, volume ${s.vol}. Open chart">
+        <span class="instrument">${instrument(s, false)}</span>
+        <b class="last">${money(s.price)}</b>
+        <span class="move ${s.change >= 0 ? 'up' : 'down'}">${pct(s.pct)}</span>
+        <span class="depth">${money(bid(s))}</span><span class="depth">${money(ask(s))}</span>
+        <span class="vol">${money(s.vol, 0)}</span>
+        <span class="trend">${sparkline(s)}</span>
+      </button>
+      <button class="btn secondary" data-trade="${s.sym}" aria-label="Trade ${s.sym}">Trade</button>
+    </div>`).join('');
 }
 
-function emptyBlock(title, sub, ic) {
-  return `<div class="big-empty"><div class="empty-ill">${icon(ic)}</div><h4>${title}</h4><p>${sub}</p></div>`;
-}
+function bid(s) { return s.price * .999; }
+function ask(s) { return s.price * 1.001; }
 
 /* ---------------- Portfolio ---------------- */
-
 function renderPortfolio() {
   const a = ACCOUNTS[state.accountIndex];
-  $('#portfolio-account').innerHTML = `
-    <div class="acct-top">
-      <div class="acct-avatar">${icon('i-user')}</div>
-      <div class="acct-id"><b>${a.id}</b><span>${a.name}</span></div>
-      <span class="acct-live"><i></i> Active</span>
-    </div>
-    <div class="acct-grid">
-      <div class="acct-stat"><span>Cash balance</span><b>ETB ${money(a.cash)}</b></div>
-      <div class="acct-stat"><span>Buying power</span><b>ETB ${money(a.buying)}</b></div>
-      <div class="acct-stat"><span>Open positions</span><b>${a.holdings}</b></div>
-      <div class="acct-stat"><span>Margin</span><b>100.00%</b></div>
-    </div>`;
-
-  $('#portfolio-stats').innerHTML = `
-    <div class="stat-box"><span>Current value</span><b>ETB ${money(PORTFOLIO.current)}</b></div>
-    <div class="stat-box"><span>Invested</span><b>ETB ${money(PORTFOLIO.invested)}</b></div>
-    <div class="stat-box"><span>Today's P/L</span><b style="color:var(--ink-2)">ETB ${sign(PORTFOLIO.dayGain)}</b></div>
-    <div class="stat-box"><span>Total volume</span><b>${PORTFOLIO.totalVolume}</b></div>`;
-
-  $('#pf-return-value').textContent = 'ETB ' + money(PORTFOLIO.gain);
-  $('#pf-return-pill').innerHTML = icon('i-arrow-up') + ' ' + pct(PORTFOLIO.gainPct);
-  $('#pf-mini-chart').innerHTML = miniChart();
-
-  const p = PORTFOLIO.gainPct;
-  const r = 44, c = 2 * Math.PI * r;
-  $('#pf-donut').innerHTML = `
-    <svg viewBox="0 0 112 112">
-      <circle cx="56" cy="56" r="${r}" stroke="var(--surface-3)" stroke-width="14" fill="none"/>
-      <circle cx="56" cy="56" r="${r}" stroke="var(--brand)" stroke-width="14" fill="none" stroke-linecap="round"
-        stroke-dasharray="${(c * p / 100).toFixed(1)} ${c.toFixed(1)}"/>
-    </svg>
-    <div class="donut-label"><b>100%</b><span>Equities</span></div>`;
-  $('#pf-legend').innerHTML = `
-    <li><i style="background:var(--brand)"></i><span>Equities</span><b>100.00%</b></li>
-    <li><i style="background:var(--surface-3)"></i><span>Bonds</span><b>0.00%</b></li>
-    <li><i style="background:var(--gold-soft)"></i><span>ETFs</span><b>0.00%</b></li>`;
-
-  const showHoldings = ['overview', 'equities'].includes(state.portfolioTab);
-  $('#pf-holding-count').textContent = showHoldings ? HOLDINGS.length + ' position' : 'No positions';
-  $('#pf-holdings').innerHTML = showHoldings ? HOLDINGS.map(h => {
-    const gain = (h.last - h.avg) * h.qty;
-    const gp = ((h.last - h.avg) / h.avg) * 100;
-    return `
-      <div class="holding">
-        <div class="holding-top">
-          <div class="holding-id"><div class="holding-logo">${h.sym.slice(0, 2)}</div><div><b>${h.sym}</b><span>${h.qty} shares @ ${money(h.avg)}</span></div></div>
-          <div class="holding-val"><b>ETB ${money(h.last * h.qty)}</b><span class="change-pill change-pill--up">${icon('i-arrow-up')}${pct(gp)}</span></div>
-        </div>
-        <div class="holding-grid">
-          <div><span>Invested</span><b>ETB ${money(h.avg * h.qty)}</b></div>
-          <div><span>Current</span><b>ETB ${money(h.last * h.qty)}</b></div>
-          <div><span>Unrealised P/L</span><b style="color:var(--pos)">ETB ${sign(gain)}</b></div>
-          <div><span>Day change</span><b>ETB ${sign(PORTFOLIO.dayGain)}</b></div>
-        </div>
-      </div>`;
-  }).join('') : emptyBlock('Nothing here yet', 'Your ' + state.portfolioTab + ' holdings will appear once you invest.', 'i-briefcase');
+  const positions = a.holdings ? HOLDINGS : [];
+  const total = a.cash + (a.holdings ? PORTFOLIO.current : 0);
+  const gain = a.holdings ? PORTFOLIO.gain : 0;
+  const change = a.holdings ? PORTFOLIO.gainPct : 0;
+  const account = `${icon('i-wallet')}<span>${a.type.split(' · ')[1]} · ${a.id.slice(-4)}</span>${icon('i-chevron-down')}`;
+  $('#order-account').innerHTML = $('#portfolio-account').innerHTML = account;
+  $('#balance-amount').innerHTML = state.balanceHidden ? '<span class="amount">••••••</span>' : priceLine(total, gain, change, 'All time');
+  $('#portfolio-total').innerHTML = `<h2>Portfolio value</h2><div class="price-line">${priceLine(total, gain, change, 'All time')}</div>`;
+  const history = a.holdings ? priceHistory('portfolio:all', PORTFOLIO.invested, total, 112) : [total, total];
+  linePlot($('#pf-mini-chart'), history, RANGE_LABELS.ALL, 'Portfolio value');
+  $('#portfolio-stats').innerHTML = stat('Invested', money(a.holdings ? PORTFOLIO.invested : 0)) +
+    stat('Today’s P/L', money(PORTFOLIO.dayGain)) + stat('Shares', a.holdings);
+  $('#account-balances').innerHTML = stat('Cash', money(a.cash)) + stat('Buying power', money(a.buying)) +
+    stat('Open positions', positions.length) + (a.holdings ? stat('Margin', '100%') : '');
+  $('#allocation').innerHTML = `<div class="donut"><b>100%</b>${a.holdings ? 'Equities' : 'Cash'}</div>
+    <div class="pairs">${stat('Equities', a.holdings ? '100%' : '0%')}${stat('Bonds', '0%')}${stat('ETFs', '0%')}${a.cash ? stat('Cash', '100%') : ''}</div>`;
+  const list = ['overview', 'equities'].includes(state.portfolioTab) ? positions : [];
+  $('#pf-holding-count').textContent = list.length;
+  $('#pf-holdings').innerHTML = list.length ? list.map(h => `
+    <div class="holding">
+      <button class="instrument" data-sym="${h.sym}">${instrument(h, false)}</button>
+      <div class="metrics">
+        ${stat('Quantity', h.qty)}${stat('Avg. cost', money(h.avg))}${stat('Last price', money(h.last))}
+        ${stat('Market value', money(h.qty * h.last))}${stat('Total P/L', sign(gain), 'up')}${stat('Return', pct(change), 'up')}
+      </div>
+      <button class="btn secondary" data-trade="${h.sym}">Trade ${h.sym}</button>
+    </div>`).join('') : emptyBlock('No holdings', 'There are no positions in this view.', 'i-briefcase');
 }
 
-function miniChart() {
-  const rand = seeded(7);
-  let v = 24;
-  const pts = [];
-  for (let i = 0; i < 46; i++) {
-    v += (rand() - 0.42) * 4.4;
-    v = Math.max(6, Math.min(64, v));
-    pts.push(v);
-  }
-  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${(i / 45 * 340 + 4).toFixed(1)},${(72 - p).toFixed(1)}`).join(' ');
-  const area = d + ' L344,72 L4,72 Z';
-  return `<svg viewBox="0 0 348 76" preserveAspectRatio="none">
-    <defs><linearGradient id="mg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--brand)" stop-opacity=".22"/><stop offset="1" stop-color="var(--brand)" stop-opacity="0"/></linearGradient></defs>
-    <path d="${area}" fill="url(#mg)" stroke="none"/>
-    <path d="${d}" fill="none" stroke="var(--brand)" stroke-width="2.4" stroke-linejoin="round"/>
-  </svg>`;
-}
-
-/* ---------------- Chart ---------------- */
-
-const RANGE_COUNT = { '1D': 24, '1W': 30, '1M': 36, '3M': 48, '1Y': 60, 'ALL': 72 };
-const RANGE_RETURN = { '1D': 0.91, '1W': 0.86, '1M': 3.42, '3M': 4.91, '1Y': 9.74, 'ALL': 14.28 };
+/* ---------------- Charts ---------------- */
+const RANGE_COUNT = { '1D': 32, '1W': 40, '1M': 44, '3M': 48, '1Y': 60, ALL: 72 };
 
 function series(range, symbol) {
-  const rand = seeded(hash(range + symbol));
-  const n = RANGE_COUNT[range] || 30;
-  const base = sec(symbol) ? sec(symbol).price / 1.05 : 1000;
-  let prev = base;
-  const out = [];
-  for (let i = 0; i < n; i++) {
-    const t = i / n;
-    const trend = Math.sin(t * Math.PI * 1.35) * base * 0.045 + t * base * 0.05;
-    const noise = (rand() - 0.48) * base * 0.022;
-    const close = base + trend + noise;
-    const open = prev;
-    const high = Math.max(open, close) + rand() * base * 0.012 + base * 0.003;
-    const low = Math.min(open, close) - rand() * base * 0.012 - base * 0.003;
-    const vol = 4 + rand() * 170 + (i % 9 === 0 ? 90 : 0);
-    out.push({ o: open, h: high, l: low, c: close, v: vol });
-    prev = close;
-  }
-  return out;
+  const s = sec(symbol), key = symbol + range;
+  const rand = seeded(hash(key));
+  const prices = priceHistory(key, rangeStart(s, range), s.price, 140);
+  let open = prices[0];
+  return Array.from({ length: RANGE_COUNT[range] }, (_, i) => {
+    const close = prices[Math.round((i + 1) / RANGE_COUNT[range] * (prices.length - 1))];
+    const high = Math.max(open, close) + rand() * s.price * .0018;
+    const low = Math.min(open, close) - rand() * s.price * .0018;
+    const bar = { o: open, h: high, l: low, c: close, v: 4 + rand() * 170 + (i % 9 === 0 ? 90 : 0) };
+    open = close;
+    return bar;
+  });
+}
+
+function renderChartQuote() {
+  const s = sec(state.chartSymbol);
+  $('#chart-quote').innerHTML = instrument(s);
+  $('#chart-favorite').innerHTML = favorite(s.sym);
+  $('#chart-price').innerHTML = priceLine(s.price, s.change, s.pct, 'Today');
+  $('#chart-trade-btn').textContent = 'Trade ' + s.sym;
+  $('#chart-stats').innerHTML = stat('Bid', money(bid(s)), 'up') + stat('Ask', money(ask(s)), 'down') +
+    stat('Volume', money(s.vol, 0)) + stat('Trades', s.sym === 'WGBX' ? 1 : 8);
+  $('#chart-info').innerHTML = stat('Open', money(s.open)) + stat('Day high', money(s.high)) +
+    stat('Day low', money(s.low)) + stat('Turnover', 'ETB ' + money(s.price * s.vol)) + stat('Board', 'Mainboard');
 }
 
 function ema(arr, period) {
@@ -463,47 +483,19 @@ function ema(arr, period) {
   return out;
 }
 
-function renderChartQuote() {
-  const s = sec(state.chartSymbol);
-  const up = s.change >= 0;
-  $('#chart-quote').innerHTML = `
-    <div class="quote-left">
-      <button class="star-btn ${state.favorites.has(s.sym) ? 'is-on' : ''}" data-fav="${s.sym}" aria-pressed="${state.favorites.has(s.sym)}" aria-label="${state.favorites.has(s.sym) ? 'Remove' : 'Add'} ${s.sym} ${state.favorites.has(s.sym) ? 'from' : 'to'} favorites">${icon('i-star')}</button>
-      <div>
-        <div class="quote-sym">${s.sym} <span class="sec-board">${s.board}</span></div>
-        <div class="quote-sub">${s.name}</div>
-        <div class="quote-live"><i></i> Active · Market open</div>
-      </div>
-    </div>
-    <div class="quote-price">
-      <b>${money(s.price)}</b>
-      <span class="change-pill ${up ? 'change-pill--up' : 'change-pill--down'}">${icon(up ? 'i-arrow-up' : 'i-arrow-down')}${pct(s.pct)}</span>
-      <button class="btn btn--navy btn--sm" id="chart-trade-btn" style="display:flex;margin:8px 0 0 auto">Trade</button>
-    </div>`;
-  const bid = s.price - 2, ask = s.price + 2;
-  $('#chart-stats').innerHTML = `
-    <div class="stat-cell"><span>Volume</span><b>${money(s.vol, 0)}</b></div>
-    <div class="stat-cell"><span>Trades</span><b>${s.sym === 'WGBX' ? 1 : 8}</b></div>
-    <div class="stat-cell"><span>Bid</span><b style="color:var(--pos)">${money(bid)}</b></div>
-    <div class="stat-cell"><span>Ask</span><b style="color:var(--neg)">${money(ask)}</b></div>`;
-  $('#chart-info').innerHTML = `
-    <div class="info-row"><span>Open</span><b>${money(s.open)}</b></div>
-    <div class="info-row"><span>Day high</span><b>${money(s.high)}</b></div>
-    <div class="info-row"><span>Day low</span><b>${money(s.low)}</b></div>
-    <div class="info-row"><span>Turnover</span><b>ETB ${money(s.price * s.vol)}</b></div>
-    <div class="info-row"><span>Market</span><b>${s.board}</b></div>`;
-}
-
 function renderChart() {
   renderChartQuote();
   const s = sec(state.chartSymbol);
   const data = series(state.chartRange, state.chartSymbol);
   state.chartData = data;
-  const W = 360, H = 320;
-  const L = 8, R = 296;
-  const pT = 16, pB = 194;
-  const vT = 210, vB = 250;
-  const mT = 268, mB = 308;
+  state.crossIndex = null;
+  const canvas = $('#chart-canvas');
+  const W = canvas.clientWidth, H = canvas.clientHeight;
+  if (!W || !H) return;
+  const L = 4, R = W - 62;
+  const pT = 16, pB = Math.round(H * .58);
+  const vT = pB + 16, vB = Math.round(H * .76);
+  const mT = vB + 16, mB = H - 30;
   const lo = Math.min(...data.map(d => d.l)), hi = Math.max(...data.map(d => d.h));
   const pad = (hi - lo) * 0.08 || 1;
   const min = lo - pad, max = hi + pad;
@@ -513,18 +505,18 @@ function renderChart() {
 
   state.chartGeom = { W, H, L, R, pT, pB, min, max };
   const first = data[0], last = data[data.length - 1];
-  const periodChange = ((last.c - first.c) / first.c) * 100;
+  const periodChange = ((last.c - first.o) / first.o) * 100;
   let svg = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" tabindex="0" aria-labelledby="chart-title chart-desc">
     <title id="chart-title">${s.sym} ${state.chartRange} price chart</title>
-    <desc id="chart-desc">${state.chartType} chart from ${money(first.c)} to ${money(last.c)} ETB, ${pct(periodChange)} across the period. Use the data table button for exact values.</desc>`;
-  svg += `<defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#39d29a" stop-opacity=".34"/><stop offset="1" stop-color="#39d29a" stop-opacity="0"/></linearGradient></defs>`;
+    <desc id="chart-desc">${state.chartType} chart from ${money(first.o)} to ${money(last.c)} ETB, ${pct(periodChange)} across the period. Use the data table button for exact values.</desc>`;
+  svg += `<defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--chart-up)" stop-opacity=".34"/><stop offset="1" stop-color="var(--chart-up)" stop-opacity="0"/></linearGradient></defs>`;
 
   // grid + price labels
   for (let i = 0; i <= 4; i++) {
     const y = pT + i * (pB - pT) / 4;
     const val = max - i * (max - min) / 4;
     svg += `<line x1="${L}" y1="${y.toFixed(1)}" x2="${R}" y2="${y.toFixed(1)}" stroke="var(--chart-grid)" stroke-width="1"/>`;
-    svg += `<text x="${R + 5}" y="${(y + 3.5).toFixed(1)}" fill="var(--chart-text)" font-size="9" font-family="Roboto Mono">${money(val, val < 100 ? 2 : 1)}</text>`;
+    svg += `<text x="${R + 5}" y="${(y + 3.5).toFixed(1)}" >${money(val, max - min < 10 ? 2 : 1)}</text>`;
   }
   for (let i = 0; i <= 3; i++) {
     const x = L + i * (R - L) / 3;
@@ -539,7 +531,7 @@ function renderChart() {
       const col = up ? 'var(--chart-up)' : 'var(--chart-down)';
       const top = yP(Math.max(d.o, d.c)), bot = yP(Math.min(d.o, d.c));
       svg += `<line x1="${x.toFixed(1)}" y1="${yP(d.h).toFixed(1)}" x2="${x.toFixed(1)}" y2="${yP(d.l).toFixed(1)}" stroke="${col}" stroke-width="1.4"/>`;
-      svg += `<rect x="${(x - Math.max(2.2, step * 0.34)).toFixed(1)}" y="${top.toFixed(1)}" width="${Math.max(4.4, step * 0.68).toFixed(1)}" height="${Math.max(1.5, bot - top).toFixed(1)}" fill="${up ? col : 'transparent'}" stroke="${col}" stroke-width="1.2"/>`;
+      svg += `<rect x="${(x - Math.max(0.9, step * 0.34)).toFixed(1)}" y="${top.toFixed(1)}" width="${Math.max(1.8, step * 0.68).toFixed(1)}" height="${Math.max(1.5, bot - top).toFixed(1)}" fill="${up ? col : 'transparent'}" stroke="${col}" stroke-width="1.2"/>`;
     });
   } else {
     const d = data.map((x, i) => `${i ? 'L' : 'M'}${xAt(i).toFixed(1)},${yP(x.c).toFixed(1)}`).join(' ');
@@ -551,10 +543,10 @@ function renderChart() {
   const vmax = Math.max(...data.map(d => d.v)) * 1.12;
   data.forEach((d, i) => {
     const h = d.v / vmax * (vB - vT);
-    svg += `<rect x="${(xAt(i) - Math.max(1.6, step * 0.3)).toFixed(1)}" y="${(vB - h).toFixed(1)}" width="${Math.max(3.2, step * 0.6).toFixed(1)}" height="${h.toFixed(1)}" fill="${d.c >= d.o ? 'var(--chart-up)' : 'var(--chart-down)'}" opacity=".65"/>`;
+    svg += `<rect x="${(xAt(i) - Math.max(0.8, step * 0.3)).toFixed(1)}" y="${(vB - h).toFixed(1)}" width="${Math.max(1.6, step * 0.6).toFixed(1)}" height="${h.toFixed(1)}" fill="${d.c >= d.o ? 'var(--chart-up)' : 'var(--chart-down)'}" opacity=".65"/>`;
   });
-  svg += `<text x="${L + 2}" y="${vT + 10}" fill="var(--chart-text)" font-size="9" font-family="Roboto Mono">VOL ${money(data.reduce((a, b) => a + b.v, 0), 0)}</text>`;
-  svg += `<text x="${R + 5}" y="${vT + 10}" fill="var(--chart-text)" font-size="9" font-family="Roboto Mono">${money(vmax, 0)}</text>`;
+  svg += `<text x="${L + 2}" y="${vT + 10}" >VOL ${money(data.reduce((a, b) => a + b.v, 0), 0)}</text>`;
+  svg += `<text x="${R + 5}" y="${vT + 10}" >${money(vmax, 0)}</text>`;
 
   // MACD
   const closes = data.map(d => d.c);
@@ -572,27 +564,22 @@ function renderChart() {
   });
   [macd, signal].forEach((arr, k) => {
     const d = arr.map((v, i) => `${i ? 'L' : 'M'}${xAt(i).toFixed(1)},${yM(v).toFixed(1)}`).join(' ');
-    svg += `<path d="${d}" fill="none" stroke="${k === 0 ? '#6aa9ff' : '#e9a722'}" stroke-width="1.3" opacity=".9"/>`;
+    svg += `<path d="${d}" fill="none" stroke="${k === 0 ? 'var(--macd)' : 'var(--signal)'}" stroke-width="1.3" opacity=".9"/>`;
   });
-  svg += `<text x="${L + 2}" y="${mT + 10}" fill="var(--chart-text)" font-size="9" font-family="Roboto Mono">MACD (12,26,9)</text>`;
-  svg += `<text x="${R + 5}" y="${mT + 10}" fill="var(--chart-text)" font-size="9" font-family="Roboto Mono">${money(mMax, 1)}</text>`;
-  svg += `<text x="${R + 5}" y="${mB - 2}" fill="var(--chart-text)" font-size="9" font-family="Roboto Mono">−${money(mMax, 1)}</text>`;
+  svg += `<text x="${L + 2}" y="${mT + 10}" >MACD (12,26,9)</text>`;
+  svg += `<text x="${R + 5}" y="${mT + 10}" >${money(mMax, 1)}</text>`;
+  svg += `<text x="${R + 5}" y="${mB - 2}" >−${money(mMax, 1)}</text>`;
 
   // time labels
-  const labels = ['11-17 09:47', '11-18 12:39', '11-18 14:21', '11-19 09:30'];
-  labels.forEach((t, i) => {
-    const x = L + i * (R - L) / 3;
-    svg += `<text x="${Math.min(x, R - 40).toFixed(1)}" y="${H - 4}" fill="var(--chart-text)" font-size="8.5" font-family="Roboto Mono">${t}</text>`;
-  });
+  svg += axisLabels(RANGE_LABELS[state.chartRange], L, H - 5, R - L);
   svg += '</svg>';
   $('#chart-canvas').innerHTML = svg;
   hideCrosshair();
   renderChartTable();
 
-  const ret = RANGE_RETURN[state.chartRange];
   const rel = $('#chart-return');
-  rel.textContent = pct(ret);
-  rel.classList.toggle('is-neg', ret < 0);
+  rel.textContent = RANGE_TEXT[state.chartRange] + ' · ' + pct(periodChange);
+  rel.classList.toggle('is-neg', periodChange < 0);
 }
 
 function hideCrosshair() {
@@ -612,7 +599,7 @@ function showCrosshair(index) {
     canvas.appendChild(line); canvas.appendChild(tip);
   }
   line.style.left = xPct + '%';
-  tip.style.left = Math.min(Math.max(xPct, 20), 80) + '%';
+  tip.style.left = Math.min(Math.max(x, 98), g.W - 98) + 'px';
   tip.style.top = Math.max(yPct - 4, 30) + '%';
   tip.classList.toggle('is-low', yPct < 30);
   tip.innerHTML = '<b>#' + (index + 1) + '</b> O ' + money(d[index].o) + ' · H ' + money(d[index].h) +
@@ -637,7 +624,8 @@ function toggleChartTable() {
 
 function enterFullscreen() {
   state.fullscreen = true;
-  $('#chart-card').classList.add('is-fullscreen');
+  $('#chart-modal').appendChild($('#chart-card'));
+  $('#chart-modal').showModal();
   $('#chart-fullscreen').classList.add('is-hidden');
   $('#chart-exit').classList.remove('is-hidden');
   document.body.style.overflow = 'hidden';
@@ -647,168 +635,188 @@ function enterFullscreen() {
 }
 function exitFullscreen() {
   state.fullscreen = false;
-  $('#chart-card').classList.remove('is-fullscreen');
+  $('#chart-modal').close();
+  $('.chart-main').appendChild($('#chart-card'));
   $('#chart-fullscreen').classList.remove('is-hidden');
   $('#chart-exit').classList.add('is-hidden');
   document.body.style.overflow = '';
   renderChart();
+  $('#chart-fullscreen').focus();
   announce('Chart fullscreen closed');
 }
 
-/* ---------------- Order ---------------- */
-
-function renderOrderAccount() {
-  const a = ACCOUNTS[state.accountIndex];
-  $('#order-account').innerHTML = `
-    <span class="acct-mini">${icon('i-user')}</span>
-    <span class="acct-copy"><b>${a.id}</b><span>${a.name} · ${a.type}</span></span>
-    ${icon('i-chevron-down')}`;
-}
-
+/* ---------------- Order ticket ---------------- */
 function selectSymbol(sym) {
-  state.selectedSymbol = sym;
-  state.chartSymbol = sym;
   const s = sec(sym);
-  $('#order-price').value = s.price.toFixed(2);
+  state.chartSymbol = sym;
+  if (state.selectedSymbol !== sym) {
+    state.selectedSymbol = sym;
+    $('#order-price').value = s.price.toFixed(2);
+    $('#order-stop').value = '';
+    $('#order-qty').value = 1;
+    state.orderTab = 'details';
+    syncTab('order-detail', 'details');
+    state.side = 'Buy';
+    syncTab('side', state.side);
+  }
+  $('#order-symbol-card').innerHTML = instrument(s);
+  $('#order-price-quote').innerHTML = `<b>${money(s.price)}</b><span class="${s.change >= 0 ? 'up' : 'down'}">${pct(s.pct)}</span>`;
   updateOrderValue();
-  renderSymbolCard();
   renderTradeBook();
   renderOrderTab();
-  renderChart();
 }
 
-function renderSymbolCard() {
-  const el = $('#order-symbol-card');
-  const s = state.selectedSymbol ? sec(state.selectedSymbol) : null;
-  if (!s) {
-    el.innerHTML = `<button class="sym-pick" data-open="symbol"><span class="sym-logo">?</span><span class="sym-copy"><b>Select a security</b><span>Search by symbol or company name</span></span>${icon('i-chevron-down')}</button>`;
-  } else {
-    const up = s.change >= 0;
-    el.innerHTML = `
-      <button class="sym-pick" data-open="symbol"><span class="sym-logo">${s.sym.slice(0, 2)}</span><span class="sym-copy"><b>${s.sym} · ${s.board}</b><span>${s.name}</span></span>${icon('i-chevron-down')}</button>
-      <div class="sym-quote"><b>${money(s.price)}</b><span class="change-pill ${up ? 'change-pill--up' : 'change-pill--down'}">${icon(up ? 'i-arrow-up' : 'i-arrow-down')}${pct(s.pct)}</span></div>
-      <div class="sym-stats"><span>Turnover <b>${money(s.price * s.vol)}</b></span><span>High <b>${money(s.high)}</b></span><span>Low <b>${money(s.low)}</b></span></div>`;
-  }
-  $('#order-form').classList.toggle('is-disabled', !s);
-  $('#form-disabled').classList.toggle('is-show', !s);
-  ['order-type', 'order-qty', 'order-price', 'order-tif', 'order-qualifier', 'buy-btn', 'sell-btn'].forEach(id => {
-    const el = $('#' + id);
-    if (el) el.disabled = !s;
-  });
-  $$('[data-qty]').forEach(b => { b.disabled = !s; });
-  if (s && $('#order-type').value === 'Market') $('#order-price').disabled = true;
+function orderQuote() {
+  const s = sec(state.selectedSymbol), type = $('#order-type').value;
+  const price = type === 'Market' ? s.price : Number($('#order-price').value);
+  return {
+    sym: s.sym, account: state.accountIndex, side: state.side, type, price,
+    qty: Number($('#order-qty').value), stop: type === 'Stop limit' ? Number($('#order-stop').value) : null,
+    tif: $('#order-tif').value, qualifier: $('#order-qualifier').value,
+  };
+}
+
+function availableShares(account, sym) {
+  if (!account.holdings) return 0;
+  return HOLDINGS.find(h => h.sym === sym)?.qty || 0;
 }
 
 function updateOrderValue() {
-  clearFieldError($('#order-qty'));
-  clearFieldError($('#order-price'));
-  const q = parseFloat($('#order-qty').value) || 0;
-  const p = parseFloat($('#order-price').value) || 0;
-  $('#order-value').textContent = 'ETB ' + money(q * p);
+  const o = orderQuote(), a = ACCOUNTS[o.account];
+  const buy = o.side === 'Buy';
+  $('#order-funds').innerHTML = buy ? `Buying power <b>ETB ${money(a.buying)}</b>` : `Available shares <b>${availableShares(a, o.sym)}</b>`;
+  $('#order-price').disabled = o.type === 'Market';
+  $('#order-price').closest('.field').hidden = o.type === 'Market';
+  $('#stop-field').hidden = o.type !== 'Stop limit';
+  $('#instructions-label').textContent = o.tif + (o.qualifier === 'None' ? '' : ' · ' + o.qualifier);
+  $$('[data-qty]').forEach(b => b.setAttribute('aria-pressed', Number(b.dataset.qty) === o.qty));
+  $('#order-value').textContent = o.qty > 0 && o.price > 0 && Number.isFinite(o.qty * o.price) ? 'ETB ' + money(o.qty * o.price) : '—';
+  $('#review-order').textContent = `Review ${o.side.toLowerCase()} order`;
+  $('#review-order').classList.toggle('sell', !buy);
+  $$('#order-form [aria-invalid]').forEach(clearFieldError);
 }
 
 function renderTradeBook() {
-  const el = $('#trade-book');
-  const s = state.selectedSymbol ? sec(state.selectedSymbol) : null;
-  if (!s) {
-    el.innerHTML = `<div class="book-card"><div class="book-head"><h3>Order book</h3></div><div class="book-empty">Select a security to view the order book.</div></div>`;
-    return;
-  }
-  const bids = [], asks = [];
-  const rand = seeded(hash(s.sym + 'book'));
-  for (let i = 0; i < 7; i++) {
-    bids.push({ p: s.price - (i + 1) * (s.price * 0.001), v: Math.round(20 + rand() * 900) });
-    asks.push({ p: s.price + (i + 1) * (s.price * 0.001), v: Math.round(20 + rand() * 900) });
-  }
-  const maxV = Math.max(...bids.concat(asks).map(x => x.v));
-  const row = (x, cls, col) => `<div class="book-row ${cls}"><i style="background:${col};width:${(x.v / maxV * 100).toFixed(0)}%"></i><span>${money(x.p)}</span><span>${money(x.v, 0)}</span></div>`;
-  el.innerHTML = `
-    <div class="book-card">
-      <div class="book-head"><h3>Order book</h3><div class="book-tabs"><button class="is-active">Bids</button><button>Asks</button></div></div>
-      <div class="book-cols"><span>Bid price</span><span>Volume</span></div>
-      ${bids.map(b => row(b, 'up', 'var(--pos)')).join('')}
-      <div class="book-cols" style="padding-top:10px"><span>Ask price</span><span>Volume</span></div>
-      ${asks.map(a => row(a, 'down', 'var(--neg)')).join('')}
-    </div>`;
+  const s = sec(state.selectedSymbol), rand = seeded(hash(s.sym + 'book'));
+  const levels = Array.from({ length: 7 }, (_, i) => ({
+    bid: s.price * (1 - (i + 1) * .001), ask: s.price * (1 + (i + 1) * .001),
+    left: Math.round(20 + rand() * 900), right: Math.round(20 + rand() * 900),
+  }));
+  const max = Math.max(...levels.flatMap(l => [l.left, l.right]));
+  const level = (side, qty, price) => `<button class="book-level ${side}" data-price="${price.toFixed(2)}" aria-label="Use ${side === 'up' ? 'bid' : 'ask'} ${money(price)}, volume ${qty}" style="--depth:${(qty / max * 100).toFixed(1)}%">
+      <span>${qty}</span><b>${money(price)}</b></button>`;
+  $('#trade-book').innerHTML = `<div class="row"><h2>Order book</h2><span>${s.sym} · ETB</span></div>
+    <div class="book-labels"><span>Qty</span><span>Bid</span><span>Ask</span><span>Qty</span></div>
+    ${levels.map(l => `<div class="book-line">${level('up', l.left, l.bid)}${level('down', l.right, l.ask)}</div>`).join('')}
+    <div class="spread">Spread <b>${money(ask(s) - bid(s))} ETB</b></div>`;
 }
 
 function renderOrderTab() {
   const el = $('#order-tab-panel');
+  const s = sec(state.selectedSymbol);
   if (state.orderTab === 'details') {
-    const s = state.selectedSymbol ? sec(state.selectedSymbol) : null;
-    el.innerHTML = s ? `
-      <div class="card">
-        <div class="info-row"><span>Symbol</span><b>${s.sym}</b></div>
-        <div class="info-row"><span>Exchange</span><b>${s.board}</b></div>
-        <div class="info-row"><span>Tick size</span><b>0.01 ETB</b></div>
-        <div class="info-row"><span>Lot size</span><b>1 share</b></div>
-        <div class="info-row"><span>Settlement</span><b>T+2</b></div>
-      </div>` : `<div class="panel-empty">${icon('i-info')}<b>No security selected</b><span>Details for the selected security appear here.</span></div>`;
+    el.innerHTML = `<div class="metrics">${stat('Security', s.sym)}${stat('Board', 'Mainboard')}${stat('Tick size', '0.01 ETB')}
+      ${stat('Lot size', '1 share')}${stat('Settlement', 'T+2')}${stat('Volume', money(s.vol, 0))}</div>`;
     return;
   }
-  if (!state.orders.length) {
-    el.innerHTML = `<div class="panel-empty">${icon('i-inbox')}<b>No ${state.orderTab} yet</b><span>Orders you place will show up here.</span></div>`;
+  if (state.orderTab === 'trades') {
+    el.innerHTML = emptyBlock('No trades yet', 'Filled orders will appear here.', 'i-trade');
     return;
   }
-  el.innerHTML = state.orders.map(o => `
-    <div class="order-row">
-      <div class="or-left"><b>${o.sym} <span class="order-tag order-tag--${o.side.toLowerCase()}">${o.side}</span></b><span>${o.qty} shares · ${o.type} · ${o.time}</span></div>
-      <div class="or-right"><b>ETB ${money(o.price)}</b><span class="change-pill change-pill--up">Working</span></div>
-    </div>`).join('');
+  const orders = state.orders.filter(o => o.account === state.accountIndex);
+  el.innerHTML = orders.length ? orders.map(o => `
+    <div class="order-item">
+      ${mark(o.sym)}
+      <div><b>${o.side} ${o.sym}</b><span>${o.qty} shares · ${o.type} · ${o.time}</span></div>
+      <div><b>ETB ${money(o.price)}</b><span>Working</span></div>
+    </div>`).join('') : emptyBlock('No orders yet', 'Orders for this account will appear here.', 'i-inbox');
 }
 
-function placeOrder(side) {
-  if (!state.selectedSymbol) { toast('Select a security first', 'i-alert'); openSheet('symbol'); return; }
-  const qtyInput = $('#order-qty'), priceInput = $('#order-price');
-  const qty = parseInt(qtyInput.value, 10);
-  const price = parseFloat(priceInput.value);
-  if (!qty || qty < 1) { setFieldError(qtyInput, 'Enter a whole number of shares (1 or more).'); focusFirstInvalid($('#order-form')); return; }
-  clearFieldError(qtyInput);
-  if (!price || price <= 0) { setFieldError(priceInput, 'Enter a price greater than zero.'); focusFirstInvalid($('#order-form')); return; }
-  clearFieldError(priceInput);
-  state.orders.unshift({
-    sym: state.selectedSymbol, side, qty, price,
-    type: $('#order-type').value,
-    time: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
-  });
-  state.orderTab = 'orders';
-  syncTab('order-detail', 'orders');
-  renderOrderTab();
-  toast(`${side} order placed for ${qty} ${state.selectedSymbol}`, 'i-check');
+function validPrice(price) {
+  return price > 0 && Number.isSafeInteger(Math.round(price * 100)) && Number(price.toFixed(2)) === price;
+}
+
+function reviewOrder() {
+  const o = orderQuote();
+  if (!Number.isSafeInteger(o.qty) || o.qty < 1) setFieldError($('#order-qty'), 'Enter a whole number of shares.');
+  if (o.type !== 'Market' && !validPrice(o.price)) setFieldError($('#order-price'), 'Enter a positive price with up to two decimals.');
+  if (o.stop !== null && !validPrice(o.stop)) setFieldError($('#order-stop'), 'Enter a positive stop price with up to two decimals.');
+  if (focusFirstInvalid($('#order-form'))) return;
+  const account = ACCOUNTS[o.account];
+  const exceedsBalance = o.side === 'Buy' ? o.qty * o.price > account.buying : o.qty > availableShares(account, o.sym);
+  const warning = exceedsBalance ? `<p class="order-warning">This order exceeds your ${o.side === 'Buy' ? 'buying power' : 'available shares'}. You can still simulate it.</p>` : '';
+  $('#review-title').textContent = `Review ${o.side.toLowerCase()} order`;
+  $('#review-details').innerHTML = `<div class="pairs">${stat('Account', account.id)}
+    ${stat('Security', o.sym)}${stat('Quantity', o.qty)}${stat('Order type', o.type)}
+    ${stat(o.type === 'Market' ? 'Last price' : 'Limit price', money(o.price))}${o.stop ? stat('Stop price', money(o.stop)) : ''}
+    ${stat('Time in force', o.tif)}${stat('Qualifier', o.qualifier)}${stat('Estimated value', 'ETB ' + money(o.qty * o.price))}</div>
+    ${warning}<p class="footnote">Demo only. This order won’t be sent to the exchange.</p>`;
+  const confirm = $('#confirm-order');
+  confirm.textContent = `Confirm ${o.side.toLowerCase()} · ${o.sym}`;
+  confirm.classList.toggle('sell', o.side === 'Sell');
+  confirm.onclick = () => {
+    confirm.onclick = null;
+    closeSheet();
+    state.orders.unshift({ ...o, time: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) });
+    state.orderTab = 'orders';
+    syncTab('order-detail', 'orders');
+    renderOrderTab();
+    $('#order-tab-panel').focus();
+    toast(`${o.side} order placed for ${o.qty} ${o.sym}`);
+  };
+  openSheet('review');
 }
 
 /* ---------------- Reports ---------------- */
-
 function renderReportSubs() {
   const subs = REPORT_SUBS[state.reportType];
-  if (!subs.includes(state.reportSub)) state.reportSub = subs[0];
-  $('#report-sub').innerHTML = subs.map(s => `<button class="tab ${s === state.reportSub ? 'is-active' : ''}" data-value="${s}">${s}</button>`).join('');
-  $('#report-title').textContent = REPORT_TITLES[state.reportType] + ' · ' + state.reportSub;
+  $('#report-sub').innerHTML = subs.map(s => `<option>${s}</option>`).join('');
+  state.reportSub = subs[0];
 }
 
 function renderReportResult() {
   const el = $('#report-result');
+  const title = REPORT_TITLES[state.reportType];
+  const sub = state.reportSub;
+  const from = $('#report-from').value, to = $('#report-to').value;
+  const settlement = $('#report-settlement').value;
+  const type = $('#report-transaction').value;
+  const head = `<div class="result-head"><h2>${title}</h2><span>${sub}</span></div>`;
   if (!state.reportGenerated) {
-    el.innerHTML = emptyBlock('No report generated', 'Set your filters and tap “Generate report” to see results.', 'i-reports');
+    el.innerHTML = head + emptyBlock('Report preview', 'Choose your filters and generate a report to see the records here.', 'i-reports');
     return;
   }
-  const rows = [
-    ['2026-11-18', 'BOAX', 'Buy', '25', '1,860.00', '46,500.00'],
-    ['2026-11-12', 'WGBX', 'Buy', '10', '1,100.00', '11,000.00'],
-    ['2026-11-05', 'TELE', 'Sell', '40', '410.00', '16,400.00'],
+  const data = [
+    { date: '2026-11-18', settled: '2026-11-20', sym: 'WGBX', side: 'Buy', qty: 18, price: 975.50 },
+    { date: '2026-11-12', settled: '2026-11-16', sym: 'WGBX', side: 'Buy', qty: 10, price: 1100 },
+    { date: '2026-11-05', settled: '2026-11-09', sym: 'TELE', side: 'Sell', qty: 40, price: 410 },
   ];
-  el.innerHTML = `
-    <div class="result-card">
-      <div class="result-head"><h3>${REPORT_TITLES[state.reportType]}</h3><span class="status-pill status-pill--open">${rows.length} records</span></div>
-      <table class="result-table">
-        <thead><tr><th>Date</th><th>Symbol</th><th>Type</th><th>Qty</th><th>Price</th><th>Value</th></tr></thead>
-        <tbody>${rows.map(r => `<tr>${r.map((c, i) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody>
-      </table>
-      <div class="result-foot"><span>Period: 01 Nov – 20 Nov 2026</span><span>Total value <b>ETB 73,900.00</b></span></div>
-    </div>`;
+  const rows = data.filter(r => r.date >= from && r.date <= to && (!settlement || r.settled === settlement) &&
+    $('#report-exchange').value !== 'Debt market' && (type === 'All transactions' || type === r.side + 's') &&
+    (!['Buys', 'Sells'].includes(sub) || sub === r.side + 's') && !['Working', 'Pending'].includes(sub));
+  if (!rows.length) {
+    el.innerHTML = head + emptyBlock('No matching records', 'Try another date range or change the filters.', 'i-filter');
+    return;
+  }
+  el.innerHTML = `${head}<div class="table-scroll" tabindex="0">
+    <table><caption class="sr-only">Sample transactions</caption>
+      <thead><tr><th>Date</th><th>Symbol</th><th>Type</th><th>Qty</th><th>Price</th><th>Value</th></tr></thead>
+      <tbody>${rows.map(r => `<tr><td>${r.date}</td><td><b>${r.sym}</b></td><td>${r.side}</td><td>${r.qty}</td><td>${money(r.price)}</td><td>${money(r.price * r.qty)}</td></tr>`).join('')}</tbody>
+    </table></div>
+    <div class="result-foot"><span>${from} – ${to}</span><span>Total <b>ETB ${money(rows.reduce((sum, r) => sum + r.price * r.qty, 0))}</b></span></div>
+    <p class="footnote">Sample transactions for this demo period.</p>`;
 }
 
-/* ---------------- Picker lists ---------------- */
+function generateReport() {
+  const from = $('#report-from'), to = $('#report-to');
+  if (!from.value) setFieldError(from, 'Choose a start date.');
+  if (!to.value) setFieldError(to, 'Choose an end date.');
+  if (from.value && to.value && from.value > to.value) setFieldError(to, 'Choose a date on or after the start date.');
+  if (focusFirstInvalid($('.filter-card'))) return;
+  state.reportGenerated = true;
+  renderReportResult();
+  $('#report-result').focus();
+}
 
 function renderMessages() {
   const unread = state.messages.filter(m => m.unread).length;
@@ -816,8 +824,10 @@ function renderMessages() {
     <div class="msg ${m.unread ? 'unread' : ''}">
       <div class="msg-ico">${icon(m.icon)}</div>
       <div class="msg-body"><b>${m.title}</b><p>${m.text}</p><time>${m.time}</time></div>
-      ${m.unread ? '<span class="msg-dot"></span>' : ''}
-    </div>`).join('') : `<div class="panel-empty">${icon('i-inbox')}<b>You're all caught up</b><span>New notifications will appear here.</span></div>`;
+      ${m.unread ? '<span class="msg-dot"><span class="sr-only">Unread</span></span>' : ''}
+    </div>`).join('') : `<div class="empty">${icon('i-inbox')}<b>You're all caught up</b><span>New notifications will appear here.</span></div>`;
+  $('#mark-read').disabled = !unread;
+  $('#mark-read').textContent = unread ? 'Mark all as read' : 'All caught up';
   const bell = $('[data-open="messages"]');
   if (bell) {
     bell.classList.toggle('has-dot', unread > 0);
@@ -829,179 +839,142 @@ function renderSymbolList() {
   const q = $('#symbol-search').value.trim().toLowerCase();
   const list = SECURITIES.filter(s => !q || s.sym.toLowerCase().includes(q) || s.name.toLowerCase().includes(q));
   $('#symbol-list').innerHTML = list.length ? list.map(s => `
-    <button class="sym-opt" data-symbol="${s.sym}">
-      <span class="so-logo">${s.sym.slice(0, 2)}</span>
-      <span class="so-copy"><b>${s.sym}</b><span>${s.name}</span></span>
-      <span class="so-price">${money(s.price)}</span>
-    </button>`).join('') : `<div class="panel-empty">${icon('i-search')}<b>No securities found</b><span>Try another symbol or company name.</span></div>`;
+    <button class="sym-opt" data-symbol="${s.sym}" aria-pressed="${s.sym === state.chartSymbol}">
+      ${instrument(s, false)}<b>${money(s.price)}</b>
+    </button>`).join('') : emptyBlock('No securities found', 'Try another symbol or company name.', 'i-search');
 }
 
 function renderAccountList() {
-  $('#account-list').innerHTML = ACCOUNTS.map((a, i) => `
-    <button class="acct-opt ${i === state.accountIndex ? 'is-active' : ''}" data-account="${i}">
-      <span class="ao-ico">${icon('i-user')}</span>
-      <span class="ao-copy"><b>${a.id}</b><span>${a.type} · ${a.holdings} positions</span></span>
+  $('#account-list').innerHTML = '<p class="account-name">' + ACCOUNTS[state.accountIndex].name + '</p>' + ACCOUNTS.map((a, i) => `
+    <button class="acct-opt" aria-pressed="${i === state.accountIndex}" data-account="${i}">
+      ${icon('i-wallet')}<span><b>${a.id}</b><span>${a.type} · ETB ${money(a.buying)} available</span></span>
       ${i === state.accountIndex ? icon('i-check') : ''}
     </button>`).join('');
 }
 
-/* ---------------- Tab syncing ---------------- */
-
+/* ---------------- Navigation and controls ---------------- */
 function syncTab(group, value) {
   $$(`[data-tabs="${group}"] .tab`).forEach(t => {
     const on = t.dataset.value === value;
     t.classList.toggle('is-active', on);
-    t.setAttribute('aria-selected', on ? 'true' : 'false');
-    t.tabIndex = on ? 0 : -1;
+    t.setAttribute('aria-pressed', String(on));
   });
-  const panel = $('#order-tab-panel');
-  if (panel && group === 'order-detail') {
-    const active = $$(`[data-tabs="${group}"] .tab`).find(t => t.dataset.value === value);
-    if (active) { if (!active.id) active.id = 'order-tab-' + value; panel.setAttribute('aria-labelledby', active.id); }
-  }
 }
 
 function handleTab(group, value) {
+  syncTab(group, value);
   switch (group) {
     case 'market-segment': state.marketSegment = value; renderSecurities(); break;
-    case 'market-sort': state.marketSort = value; renderSecurities(); break;
     case 'portfolio-segment': state.portfolioTab = value; renderPortfolio(); break;
+    case 'preview-range': state.previewRange = value; renderFeature(); break;
     case 'chart-type': state.chartType = value; renderChart(); break;
     case 'chart-range': state.chartRange = value; renderChart(); break;
+    case 'side': state.side = value; updateOrderValue(); break;
     case 'order-detail': state.orderTab = value; renderOrderTab(); break;
-    case 'report-type': state.reportType = value; state.reportGenerated = false; renderReportSubs(); renderReportResult(); break;
-    case 'report-sub': state.reportSub = value; state.reportGenerated = false; renderReportResult(); break;
   }
 }
 
-/* ---------------- Events ---------------- */
+function toggleFavorite(sym) {
+  const on = !state.favorites.has(sym);
+  if (on) state.favorites.add(sym);
+  else state.favorites.delete(sym);
+  renderSecurities();
+  renderChartQuote();
+  const area = state.screen === 'chart' ? $('#chart-favorite') : $('#security-list');
+  const target = $(`[data-fav="${sym}"]`, area) || $('[data-fav]', area) || $('#market-search');
+  target.focus({ preventScroll: true });
+  toast((on ? 'Added ' : 'Removed ') + sym + (on ? ' to favorites' : ' from favorites'), 'i-star');
+}
 
-document.addEventListener('click', (e) => {
-  const t = e.target;
-
-  // close sheet
-  const closeBtn = t.closest('[data-close]');
-  if (closeBtn) { closeSheet(); return; }
-  if (t === $('#backdrop')) { closeSheet(); return; }
-
-  // open sheet
-  const opener = t.closest('[data-open]');
-  if (opener) { openSheet(opener.dataset.open); return; }
-
-  // navigation
-  const nav = t.closest('[data-nav]');
-  if (nav) { navigate(nav.dataset.nav); return; }
-
-  // tabs
-  const tab = t.closest('.tab');
-  if (tab && tab.closest('[data-tabs]')) {
-    syncTab(tab.closest('[data-tabs]').dataset.tabs, tab.dataset.value);
-    handleTab(tab.closest('[data-tabs]').dataset.tabs, tab.dataset.value);
+document.addEventListener('click', e => {
+  if (e.target.matches('dialog.sheet')) {
+    const rect = e.target.getBoundingClientRect();
+    if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) closeSheet();
     return;
   }
-  const sortBtn = t.closest('.sort');
-  if (sortBtn && sortBtn.closest('[data-tabs]')) {
-    $$('.sort', sortBtn.parentElement).forEach(x => x.classList.toggle('is-active', x === sortBtn));
-    handleTab('market-sort', sortBtn.dataset.value);
+  if (e.target.closest('.skip-link')) {
+    e.preventDefault();
+    focusScreen(state.screen);
     return;
   }
-  const ctype = t.closest('.ctype');
-  if (ctype) {
-    $$('.ctype').forEach(x => x.classList.toggle('is-active', x === ctype));
-    handleTab('chart-type', ctype.dataset.value);
+  const b = e.target.closest('button');
+  if (!b) return;
+  const d = b.dataset;
+  if ('close' in d) return closeSheet();
+  if (d.open) return openSheet(d.open);
+  if (d.nav) {
+    if (d.nav === 'chart' && state.screen === 'watchlist') {
+      state.chartRange = state.previewRange;
+      syncTab('chart-range', state.chartRange);
+    }
+    return navigate(d.nav);
+  }
+  if (b.matches('.tab')) return handleTab(b.closest('[data-tabs]').dataset.tabs, d.value);
+  if (b.matches('.theme-toggle')) return toggleTheme();
+  if (d.fav) return toggleFavorite(d.fav);
+  if (d.trade || d.sym) {
+    state.chartSymbol = d.trade || d.sym;
+    return navigate(d.trade ? 'order' : 'chart');
+  }
+  if (d.symbol) {
+    closeSheet();
+    state.chartSymbol = d.symbol;
+    if (state.screen === 'order') selectSymbol(d.symbol);
+    if (state.screen === 'chart') renderChart();
+    if (state.screen === 'watchlist') renderFeature();
     return;
   }
-  const tf = t.closest('.tf');
-  if (tf) {
-    $$('.tf').forEach(x => x.classList.toggle('is-active', x === tf));
-    handleTab('chart-range', tf.dataset.value);
-    return;
+  if (d.account) {
+    state.accountIndex = Number(d.account);
+    closeSheet();
+    renderPortfolio();
+    if (state.screen === 'order') {
+      updateOrderValue();
+      renderOrderTab();
+    }
+    return toast('Account selected');
   }
-
-  // favorites
-  const fav = t.closest('[data-fav]');
-  if (fav) {
-    const s = fav.dataset.fav;
-    if (state.favorites.has(s)) state.favorites.delete(s); else state.favorites.add(s);
-    renderSecurities();
-    renderChartQuote();
-    toast((state.favorites.has(s) ? 'Added ' : 'Removed ') + s + (state.favorites.has(s) ? ' to favorites' : ' from favorites'), 'i-star');
-    return;
+  if (d.qty) {
+    $('#order-qty').value = d.qty;
+    return updateOrderValue();
   }
-
-  // security row -> chart
-  const row = t.closest('.security');
-  if (row) {
-    state.chartSymbol = row.dataset.sym;
-    renderChart();
-    navigate('chart');
-    return;
-  }
-
-  // symbol picker
-  const symOpt = t.closest('[data-symbol]');
-  if (symOpt) { selectSymbol(symOpt.dataset.symbol); closeSheet(); toast(symOpt.dataset.symbol + ' selected', 'i-check'); return; }
-
-  // account picker
-  const acctOpt = t.closest('[data-account]');
-  if (acctOpt) {
-    state.accountIndex = parseInt(acctOpt.dataset.account, 10);
-    renderOrderAccount(); renderPortfolio(); renderAccountList(); closeSheet();
-    toast('Account switched', 'i-check');
-    return;
-  }
-
-  // quick quantity
-  const qtyBtn = t.closest('[data-qty]');
-  if (qtyBtn) {
-    const v = qtyBtn.dataset.qty;
-    if (v === 'max') $('#order-qty').value = 100;
-    else $('#order-qty').value = v;
-    $$('#qty-chips button').forEach(b => b.classList.toggle('is-active', b === qtyBtn));
+  if (d.price) {
+    $('#order-type').value = 'Limit';
+    $('#order-price').value = d.price;
     updateOrderValue();
+    $('#order-price').focus();
     return;
   }
-
-  // theme
-  if (t.closest('.theme-toggle')) { toggleTheme(); return; }
-
-  // id buttons
-  if (t.closest('#view-portfolio')) { navigate('portfolio'); return; }
-  if (t.closest('#portfolio-refresh')) { toast('Portfolio refreshed', 'i-refresh'); return; }
-  if (t.closest('#chart-trade-btn')) { selectSymbol(state.chartSymbol); navigate('order'); return; }
-  if (t.closest('#buy-btn')) { placeOrder('Buy'); return; }
-  if (t.closest('#sell-btn')) { placeOrder('Sell'); return; }
-  if (t.closest('#chart-fullscreen')) { enterFullscreen(); return; }
-  if (t.closest('#chart-exit')) { exitFullscreen(); return; }
-  if (t.closest('#generate-report')) {
-    const from = $('#report-from').value, to = $('#report-to').value;
-    const fromEl = $('#report-from'), toEl = $('#report-to');
-    let ok = true;
-    if (!from) { setFieldError(fromEl, 'Choose a start date.'); ok = false; } else clearFieldError(fromEl);
-    if (!to) { setFieldError(toEl, 'Choose an end date.'); ok = false; } else clearFieldError(toEl);
-    if (from && to && from > to) { setFieldError(toEl, 'End date must be after the start date.'); ok = false; }
-    if (!ok) { announce('Report filters need attention.'); focusFirstInvalid($('.filter-card')); return; }
-    state.reportGenerated = true; renderReportResult();
-    toast('Report generated', 'i-reports'); return;
-  }
-  if (t.closest('#reset-filters')) {
-    $('#report-from').value = '2026-11-01'; $('#report-to').value = '2026-11-20';
-    $('#report-settlement').value = ''; $('#report-exchange').value = 'All exchanges';
-    $('#report-transaction').value = 'All transactions';
-    state.reportGenerated = false; renderReportResult(); toast('Filters reset', 'i-refresh'); return;
-  }
-  if (t.closest('#mark-read')) {
-    state.messages.forEach(m => m.unread = false);
-    renderMessages(); toast('All notifications marked as read', 'i-check'); return;
-  }
-  if (t.closest('#sign-out')) { closeSheet(); navigate('login'); toast('Signed out', 'i-logout'); return; }
-  if (t.closest('#forgot-btn')) {
-    showInfo('Reset password', '<p>Enter the email address linked to your trading account and we’ll send a secure reset link.</p><p>This is a design prototype — no email will be sent.</p>');
-    return;
-  }
-  if (t.closest('#create-btn')) {
-    showInfo('Create an account', '<p>New investors can open an account with a registered broker, then link it here to start trading on the Exchange.</p>');
-    return;
+  switch (b.id) {
+    case 'balance-toggle':
+      state.balanceHidden = !state.balanceHidden;
+      b.setAttribute('aria-pressed', String(state.balanceHidden));
+      b.setAttribute('aria-label', state.balanceHidden ? 'Show balance' : 'Hide balance');
+      $('use', b).setAttribute('href', state.balanceHidden ? '#i-eye-off' : '#i-eye');
+      return renderPortfolio();
+    case 'portfolio-refresh': renderPortfolio(); return toast('Portfolio refreshed', 'i-refresh');
+    case 'chart-trade-btn': return navigate('order');
+    case 'review-order': return reviewOrder();
+    case 'chart-fullscreen': return enterFullscreen();
+    case 'chart-exit': return exitFullscreen();
+    case 'generate-report': return generateReport();
+    case 'reset-filters':
+      $$('.filter-card input').forEach(el => { el.value = el.defaultValue; clearFieldError(el); });
+      $('#report-exchange').selectedIndex = $('#report-transaction').selectedIndex = 0;
+      state.reportGenerated = false;
+      renderReportResult();
+      return toast('Filters reset', 'i-refresh');
+    case 'mark-read':
+      state.messages.forEach(m => m.unread = false);
+      renderMessages();
+      return announce('All notifications marked as read');
+    case 'sign-out':
+      if (!$('#remember').checked) $('#login-email').value = '';
+      if ($('#login-password').type === 'text') $('#pw-toggle').click();
+      $('#login-password').value = 'demo1234';
+      return navigate('login');
+    case 'forgot-btn': return showInfo('Reset password', '<p>Contact your registered broker to reset your account password. This demo doesn’t send reset emails.</p>');
+    case 'create-btn': return showInfo('Create an account', '<p>Open an account with a registered broker, then link it here to start trading on the exchange.</p>');
   }
 });
 
@@ -1015,7 +988,7 @@ $('#login-form').addEventListener('submit', (e) => {
   else clearFieldError(pass);
   if (!ok) { announce('Sign in failed. Check the highlighted fields.'); focusFirstInvalid($('#login-form')); return; }
   navigate('watchlist');
-  toast('Welcome back, Yohannes', 'i-check');
+  toast('Welcome back', 'i-check');
 });
 
 $('#login-email').addEventListener('blur', () => {
@@ -1038,129 +1011,106 @@ $('#pw-toggle').addEventListener('click', () => {
   $('#pw-toggle').setAttribute('aria-label', toShow ? 'Hide password' : 'Show password');
 });
 
-$('#market-search').addEventListener('input', (e) => {
+$('#market-search').addEventListener('input', e => {
   state.search = e.target.value;
-  $('#market-search-clear').classList.toggle('is-show', !!state.search);
+  $('#market-search-clear').hidden = !state.search;
   renderSecurities();
 });
 $('#market-search-clear').addEventListener('click', () => {
-  $('#market-search').value = ''; state.search = '';
-  $('#market-search-clear').classList.remove('is-show');
+  $('#market-search').value = state.search = '';
+  $('#market-search-clear').hidden = true;
+  $('#market-search').focus();
   renderSecurities();
 });
+$('#market-sort').addEventListener('change', e => {
+  state.marketSort = e.target.value;
+  renderSecurities();
+});
+$('#board').addEventListener('change', renderSummary);
 $('#symbol-search').addEventListener('input', renderSymbolList);
-
-$('#order-qty').addEventListener('input', () => {
-  $$('#qty-chips button').forEach(b => b.classList.remove('is-active'));
-  updateOrderValue();
+$('#order-form').addEventListener('input', updateOrderValue);
+$('.filter-card').addEventListener('change', e => {
+  if (e.target.id === 'report-type') {
+    state.reportType = e.target.value;
+    renderReportSubs();
+  }
+  state.reportSub = $('#report-sub').value;
+  clearFieldError($('#report-from'));
+  clearFieldError($('#report-to'));
+  state.reportGenerated = false;
+  renderReportResult();
 });
-$('#order-price').addEventListener('input', updateOrderValue);
-$('#order-type').addEventListener('change', () => {
-  const isMarket = $('#order-type').value === 'Market';
-  $('#order-price').disabled = isMarket;
-  $('#order-price').style.opacity = isMarket ? '.5' : '1';
-  clearFieldError($('#order-price'));
-  announce(isMarket ? 'Market order: price is set to the current market price' : 'Limit order: enter your price');
+
+$('#chart-modal').addEventListener('cancel', e => {
+  e.preventDefault();
+  exitFullscreen();
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') hideCrosshair();
+  if (e.target.closest('.tab') && ['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) {
+    const tabs = $$('.tab', e.target.closest('[data-tabs]'));
+    const i = tabs.indexOf(e.target);
+    const next = { ArrowRight: (i + 1) % tabs.length, ArrowLeft: (i + tabs.length - 1) % tabs.length, Home: 0, End: tabs.length - 1 };
+    e.preventDefault();
+    tabs[next[e.key]].focus();
+    tabs[next[e.key]].click();
+  }
+  if (e.target.closest('#chart-canvas') && ['ArrowRight', 'ArrowLeft'].includes(e.key) && state.chartData) {
+    e.preventDefault();
+    const cur = state.crossIndex ?? Math.floor(state.chartData.length / 2);
+    state.crossIndex = Math.max(0, Math.min(state.chartData.length - 1, cur + (e.key === 'ArrowRight' ? 1 : -1)));
+    showCrosshair(state.crossIndex);
+  }
 });
 
-/* ---------------- Init ---------------- */
-
-function clock() {
-  const d = new Date();
-  $('#clock').textContent = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-}
+$('#chart-canvas').addEventListener('pointermove', e => {
+  if (!state.chartGeom || !state.chartData) return;
+  const rect = e.currentTarget.getBoundingClientRect();
+  const x = (e.clientX - rect.left) / rect.width * state.chartGeom.W;
+  const g = state.chartGeom;
+  const i = Math.floor((x - g.L) / (g.R - g.L) * state.chartData.length);
+  state.crossIndex = Math.max(0, Math.min(state.chartData.length - 1, i));
+  showCrosshair(state.crossIndex);
+});
+$('#chart-canvas').addEventListener('pointerleave', hideCrosshair);
+$('#chart-table-toggle').addEventListener('click', toggleChartTable);
 
 function init() {
-  let saved = null;
-  try { saved = localStorage.getItem('esx-theme'); } catch (e) { /* storage disabled */ }
-  applyTheme(saved || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
-  clock();
-  setInterval(clock, 30000);
+  let saved;
+  try { saved = localStorage.getItem('esx-theme'); } catch { /* storage disabled */ }
+  applyTheme(saved || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  // Fine curved lines echo the engraving on a banknote.
+  $('#contours').innerHTML = Array.from({ length: 40 }, (_, i) =>
+    `<path d="M${100 + i * 4} 210 C260 ${-40 + i * 6}, 370 ${250 - i * 5}, 518 ${10 + i * 3}"/>`).join('');
+  $$('.ranges').forEach(group => {
+    const selected = group.dataset.tabs === 'chart-range' ? state.chartRange : state.previewRange;
+    group.innerHTML = Object.keys(RANGE_TEXT).map(range =>
+      `<button class="tab ${range === selected ? 'is-active' : ''}" data-value="${range}">${range === 'ALL' ? 'All' : range}</button>`).join('');
+  });
+  $$('[data-tabs]').forEach(group => {
+    group.setAttribute('role', 'group');
+    syncTab(group.dataset.tabs, $('.is-active', group).dataset.value);
+  });
+  $$('svg').forEach(svg => svg.setAttribute('aria-hidden', 'true'));
   renderSummary();
   renderSecurities();
   renderPortfolio();
-  renderChartQuote();
-  renderChart();
-  renderOrderAccount();
-  renderSymbolCard();
-  renderTradeBook();
-  renderOrderTab();
   renderMessages();
   renderReportSubs();
   renderReportResult();
-  updateOrderValue();
-
-  // ARIA for tab groups and icon-only controls
-  ['market-segment', 'market-sort', 'portfolio-segment', 'chart-type', 'chart-range', 'order-detail', 'report-type', 'report-sub'].forEach(g => {
-    const group = $(`[data-tabs="${g}"]`);
-    if (!group) return;
-    group.setAttribute('role', 'tablist');
-    $$('.tab', group).forEach(t => t.setAttribute('role', 'tab'));
-    const active = $('.is-active', group);
-    if (active) syncTab(g, active.dataset.value);
-  });
-  $$('svg').forEach(s => { if (s.getAttribute('role') !== 'img' && !s.closest('.svg-sprite')) s.setAttribute('aria-hidden', 'true'); });
-
-  // keyboard: Escape, dialog focus trap, Enter/Space rows, arrow-key tabs, chart inspection
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      if (state.fullscreen) { exitFullscreen(); return; }
-      if (openSheetName) { closeSheet(); return; }
-      hideCrosshair();
-    }
-    if (e.key === 'Tab' && openSheetName) {
-      const sheet = $('#sheet-' + openSheetName);
-      const items = $$('button:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])', sheet)
-        .filter(el => el.offsetParent !== null);
-      if (items.length) {
-        const first = items[0], last = items[items.length - 1];
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-        else if (!sheet.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
-      }
-    }
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('security')) {
-      e.preventDefault(); e.target.click(); return;
-    }
-    const tabEl = e.target.closest && e.target.closest('.tab');
-    if (tabEl && ['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) {
-      const group = tabEl.closest('[data-tabs]');
-      const tabs = group ? $$('.tab', group) : [];
-      const i = tabs.indexOf(tabEl);
-      let next = i;
-      if (e.key === 'ArrowRight') next = (i + 1) % tabs.length;
-      if (e.key === 'ArrowLeft') next = (i - 1 + tabs.length) % tabs.length;
-      if (e.key === 'Home') next = 0;
-      if (e.key === 'End') next = tabs.length - 1;
-      if (tabs[next] && tabs[next] !== tabEl) { e.preventDefault(); tabs[next].focus(); tabs[next].click(); }
-      return;
-    }
-    if (e.target.closest && e.target.closest('#chart-canvas') && ['ArrowRight', 'ArrowLeft'].includes(e.key) && state.chartData) {
-      e.preventDefault();
-      const cur = state.crossIndex == null ? Math.floor(state.chartData.length / 2) : state.crossIndex;
-      state.crossIndex = Math.max(0, Math.min(state.chartData.length - 1, cur + (e.key === 'ArrowRight' ? 1 : -1)));
-      showCrosshair(state.crossIndex);
-    }
-  });
-
-  $('#chart-canvas').addEventListener('pointermove', (e) => {
-    if (!state.chartGeom || !state.chartData) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / rect.width * state.chartGeom.W;
-    const g = state.chartGeom;
-    const i = Math.floor((x - g.L) / (g.R - g.L) * state.chartData.length);
-    state.crossIndex = Math.max(0, Math.min(state.chartData.length - 1, i));
-    showCrosshair(state.crossIndex);
-  });
-  $('#chart-canvas').addEventListener('pointerleave', hideCrosshair);
-  $('#chart-table-toggle').addEventListener('click', toggleChartTable);
-  ['report-from', 'report-to'].forEach(id => $('#' + id).addEventListener('change', () => clearFieldError($('#' + id))));
-
   window.addEventListener('popstate', routeFromHash);
   window.addEventListener('hashchange', routeFromHash);
-  const initial = ROUTE_REV[(location.hash.replace(/^#\/?/, '') || 'login')] || 'login';
-  try { history.replaceState({ screen: initial }, '', '#/' + (ROUTE[initial] || 'login')); } catch (e) { /* file:// restrictions */ }
+  const initial = currentRoute();
+  try { history.replaceState({ screen: initial }, '', '#/' + ROUTE[initial]); } catch { /* file preview */ }
   navigate(initial, { fromHash: true, noFocus: true });
+  const resize = new ResizeObserver(entries => {
+    for (const { target, contentRect } of entries) {
+      if (!contentRect.width || !contentRect.height) continue;
+      if (target.id === 'featured-plot') renderFeature();
+      if (target.id === 'pf-mini-chart') renderPortfolio();
+      if (target.id === 'chart-canvas') renderChart();
+    }
+  });
+  $$('.line-plot, #chart-canvas').forEach(el => resize.observe(el));
 }
-
 init();
