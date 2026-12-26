@@ -361,9 +361,14 @@ summary::-webkit-details-marker { display: none; }
 .activity .tabs { min-height: 56px; border-bottom: 1px solid var(--rule); padding-inline: var(--pad); }
 #order-tab-panel { padding: 20px var(--pad); }
 #order-tab-panel .empty { padding: 8px; }
+.order-receipt {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 10px;
+  color: var(--accent); font-weight: 600; animation: appear var(--fast);
+}
+.order-receipt svg { width: 20px; height: 20px; padding: 3px; border-radius: 50%; background: var(--accent-soft); }
 .order-item { padding-block: 8px; }
 .order-item + .order-item { border-top: 1px solid var(--rule); }
-.order-item div { display: grid; gap: 3px; }
+.order-item div { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
 .order-item div:last-child { margin-left: auto; text-align: right; }
 .order-item span, .acct-opt span span { color: var(--muted); font-size: 13px; }
 
@@ -409,7 +414,7 @@ body:has(dialog[open]) { overflow: hidden; }
 dialog { color: var(--ink); background: var(--sheet); padding: 0; border: 0; }
 dialog::backdrop { background: #00000063; backdrop-filter: blur(4px); }
 .sheet { width: min(440px, 100% - 32px); max-width: none; max-height: 86dvh; border-radius: 24px; box-shadow: var(--dialog-shadow); }
-.sheet[open] { display: flex; flex-direction: column; animation: appear var(--fast); }
+.sheet[open] { display: flex; flex-direction: column; }
 .sheet-head, .sheet-foot { padding: 12px var(--pad); flex: none; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .sheet-head h3 { flex: 1; font-size: 17px; text-align: center; margin-left: 52px; }
@@ -439,7 +444,7 @@ dialog::backdrop { background: #00000063; backdrop-filter: blur(4px); }
 .msg-body time { color: var(--muted); font-size: 12px; }
 .msg-dot { width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--blue); flex: none; }
 .toast-wrap { position: fixed; bottom: var(--toast-bottom, 24px); inset-inline: 16px; display: grid; justify-items: center; gap: 8px; pointer-events: none; z-index: 5; }
-.toast { display: flex; align-items: center; gap: 10px; padding: 13px 18px; border-radius: 10px; color: var(--surface); background: var(--ink); font-size: 14px; animation: appear var(--fast); box-shadow: 0 6px 24px #00448017; transition: opacity var(--fast); }
+.toast { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 24px; color: var(--surface); background: var(--ink); font-size: 14px; animation: appear var(--fast); box-shadow: 0 6px 24px #00448017; transition: opacity var(--fast); }
 .toast.is-out { opacity: 0; }
 @keyframes appear { from { opacity: 0; transform: translateY(6px); } }
 @media (hover: hover) {
@@ -636,9 +641,9 @@ dialog::backdrop { background: #00000063; backdrop-filter: blur(4px); }
   .exchange-name { font-size: 18px; letter-spacing: -.025em; line-height: 1.25; margin-top: 20px; }
   .auth-wrap { padding: 36px 0 max(24px, env(safe-area-inset-bottom)); }
   .auth-wrap h1 { font-size: 28px; }
-  .sheet { margin: auto 0 0; width: 100%; border-radius: 30px 30px 0 0; max-height: 90dvh; padding: 0 0 env(safe-area-inset-bottom); }
-  .sheet::before { content: ""; width: 36px; height: 4px; flex: none; align-self: center; margin-top: 10px; border-radius: 8px; background: var(--border); }
-  .sheet-head { padding-top: 6px; }
+  .sheet { --lift: 32px; margin: auto 0 0; width: 100%; border-radius: 30px 30px 0 0; max-height: 90dvh; padding: 0 0 env(safe-area-inset-bottom); }
+  .sheet-head::before { content: ""; position: absolute; width: 36px; height: 4px; left: calc(50% - 18px); top: 10px; border-radius: 8px; background: var(--border); }
+  .sheet .sheet-head { position: relative; padding-top: 20px; touch-action: pan-x; user-select: none; }
 }
 @media (max-width: 639px) {
   .market-overview { grid-template-columns: minmax(0, 1fr); }
@@ -739,9 +744,28 @@ dialog::backdrop { background: #00000063; backdrop-filter: blur(4px); }
   .tabbar-item { min-height: 52px; }
   .sheet { max-height: 96dvh; }
   .sheet-head, .sheet-foot { padding-block: 4px; }
+  .sheet .sheet-head { padding-top: 4px; }
+  .sheet-head::before { display: none; }
   #chart-modal .chart-canvas { height: max(250px, 100dvh - 110px); }
   #chart-modal .chart-tools { margin-bottom: 4px; }
   #chart-modal .chart-key { padding-top: 8px; }
+}
+/* Small movements for navigation, selection and touch feedback. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes enter { from { opacity: .5; transform: translateY(5px); } }
+  @keyframes select { from { opacity: .4; transform: scaleX(.65); } }
+  @keyframes sheet-in { from { opacity: 0; transform: translateY(var(--lift, 12px)); } }
+  @keyframes dim { from { opacity: 0; } }
+  @keyframes saved { 45% { transform: scale(1.22); } }
+
+  .screen.is-active, .guide article:not([hidden]) { animation: enter 170ms ease-out; }
+  .tabs .tab.is-active::after, .tabbar-item[aria-current]::after { animation: select 160ms ease-out; }
+  .btn, .icon-btn, .account-btn, .tabbar-item svg, #qty-chips button { transition: scale 140ms ease-out, background-color var(--fast), color var(--fast); }
+  :is(.btn, .icon-btn, .account-btn, #qty-chips button):not(:disabled):active, .tabbar-item:active svg { scale: .96; }
+  .star-btn.just-saved svg { animation: saved 240ms ease-out; }
+  .sheet[open] { animation: sheet-in 210ms cubic-bezier(.2,.7,.2,1); }
+  .sheet[open]::backdrop { animation: dim 180ms ease-out; }
+  .sheet:not(.dragging) { transition: translate 180ms ease-out; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

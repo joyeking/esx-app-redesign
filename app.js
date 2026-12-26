@@ -170,30 +170,33 @@ function toggleTheme() {
   const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   applyTheme(next);
   try { localStorage.setItem('esx-theme', next); } catch { /* storage disabled */ }
-  toast(next === 'dark' ? 'Dark mode on' : 'Light mode on', next === 'dark' ? 'i-moon' : 'i-sun');
+  announce(next === 'dark' ? 'Dark mode on' : 'Light mode on');
 }
 
 function toast(msg, ic = 'i-check') {
   const wrap = $('#toast-wrap');
   const el = document.createElement('div');
   el.className = 'toast';
-  el.setAttribute('role', 'status');
   el.innerHTML = icon(ic);
   const label = document.createElement('span');
   label.textContent = msg;
   el.appendChild(label);
-  wrap.appendChild(el);
+  wrap.replaceChildren(el);
   setTimeout(() => {
     el.classList.add('is-out');
     setTimeout(() => el.remove(), 250);
-  }, 2600);
+  }, 1900);
 }
 
 /* ---------------- Navigation ---------------- */
 
+let marketScroll = 0;
 function navigate(name, opts = {}) {
   if (state.fullscreen) exitFullscreen();
   closeSheet();
+  $('#toast-wrap').replaceChildren();
+  if (state.screen === 'watchlist') marketScroll = window.scrollY;
+  if (name === 'login' || (name === 'watchlist' && state.screen === name)) marketScroll = 0;
   state.screen = name;
   $('#topbar').hidden = name === 'login';
   $$('.screen').forEach(s => s.classList.toggle('is-active', s.dataset.screen === name));
@@ -209,7 +212,7 @@ function navigate(name, opts = {}) {
   if (!opts.fromHash && location.hash !== '#/' + ROUTE[name]) {
     try { history.pushState({ screen: name }, '', '#/' + ROUTE[name]); } catch { /* file preview */ }
   }
-  window.scrollTo(0, 0);
+  window.scrollTo(0, name === 'watchlist' ? marketScroll : 0);
   if (!opts.noFocus) focusScreen(name);
   if (tourPending && name !== 'login') {
     tourPending = false;
@@ -218,6 +221,33 @@ function navigate(name, opts = {}) {
 }
 
 /* ---------------- Dialogs ---------------- */
+// Keep vertical scrolling inside sheet content; only the handle and title drag.
+let drag;
+document.addEventListener('pointerdown', e => {
+  const head = e.target.closest('.sheet-head');
+  if (!head || e.target.closest('button') || !e.isPrimary || e.button !== 0) return;
+  if (!window.matchMedia('(max-width: 767px)').matches) return;
+  const sheet = head.closest('.sheet');
+  sheet.setPointerCapture(e.pointerId);
+  drag = { sheet, id: e.pointerId, start: e.clientY };
+  sheet.classList.add('dragging');
+});
+document.addEventListener('pointermove', e => {
+  if (drag?.id !== e.pointerId) return;
+  drag.sheet.style.translate = `0 ${Math.max(0, e.clientY - drag.start)}px`;
+});
+document.addEventListener('lostpointercapture', e => {
+  if (drag?.id !== e.pointerId) return;
+  drag.sheet.classList.remove('dragging');
+  drag.sheet.style.translate = '';
+  drag = null;
+});
+document.addEventListener('pointerup', e => {
+  if (drag?.id !== e.pointerId) return;
+  const { sheet, start } = drag;
+  if (e.clientY - start > Math.min(88, sheet.offsetHeight / 4)) sheet.close();
+});
+
 function openSheet(name) {
   closeSheet();
   const sheet = $('#sheet-' + name);
@@ -739,7 +769,7 @@ function renderOrderTab() {
   el.innerHTML = orders.length ? orders.map(o => `
     <div class="order-item">
       ${mark(o.sym)}
-      <div><b>${o.side} ${o.sym}</b><span>${o.qty} shares · ${o.type} · ${o.time}</span></div>
+      <div><b>${o.side} ${o.sym}</b><span>${o.qty} ${o.qty === 1 ? 'share' : 'shares'} · ${o.type} · ${o.time}</span></div>
       <div><b>ETB ${money(o.price)}</b><span>Working</span></div>
     </div>`).join('') : emptyBlock('No orders yet', 'Orders for this account will appear here.', 'i-inbox');
 }
@@ -764,7 +794,7 @@ function reviewOrder() {
     ${stat('Time in force', o.tif)}${stat('Qualifier', o.qualifier)}${stat('Estimated value', 'ETB ' + money(o.qty * o.price))}</div>
     ${warning}<p class="footnote">Demo only. This order won’t be sent to the exchange.</p>`;
   const confirm = $('#confirm-order');
-  confirm.textContent = `Confirm ${o.side.toLowerCase()} · ${o.sym}`;
+  confirm.textContent = `Simulate ${o.side.toLowerCase()} · ${o.sym}`;
   confirm.classList.toggle('sell', o.side === 'Sell');
   confirm.onclick = () => {
     confirm.onclick = null;
@@ -773,8 +803,14 @@ function reviewOrder() {
     state.orderTab = 'orders';
     syncTab('order-detail', 'orders');
     renderOrderTab();
-    $('#order-tab-panel').focus();
-    toast(`${o.side} order placed for ${o.qty} ${o.sym}`);
+    const panel = $('#order-tab-panel');
+    const receipt = document.createElement('div');
+    receipt.className = 'order-receipt';
+    receipt.innerHTML = icon('i-check') + 'Simulated order placed';
+    panel.prepend(receipt);
+    panel.focus({ preventScroll: true });
+    receipt.scrollIntoView({ block: 'center' });
+    announce(`Simulated ${o.side.toLowerCase()} order placed for ${o.qty} ${o.sym}`);
   };
   openSheet('review');
 }
@@ -895,7 +931,8 @@ function toggleFavorite(sym) {
   const area = state.screen === 'chart' ? $('#chart-favorite') : $('#security-list');
   const target = $(`[data-fav="${sym}"]`, area) || $('[data-fav]', area) || $('#market-search');
   target.focus({ preventScroll: true });
-  toast((on ? 'Added ' : 'Removed ') + sym + (on ? ' to favorites' : ' from favorites'), 'i-star');
+  if (on) target.classList.add('just-saved');
+  announce((on ? 'Added ' : 'Removed ') + sym + (on ? ' to favorites' : ' from favorites'));
 }
 
 document.addEventListener('click', e => {
@@ -944,7 +981,7 @@ document.addEventListener('click', e => {
       updateOrderValue();
       renderOrderTab();
     }
-    return toast('Account selected');
+    return toast(`Switched to ${ACCOUNTS[state.accountIndex].id}`);
   }
   if (d.qty) {
     $('#order-qty').value = d.qty;
@@ -975,7 +1012,7 @@ document.addEventListener('click', e => {
       $('#report-exchange').selectedIndex = $('#report-transaction').selectedIndex = 0;
       state.reportGenerated = false;
       renderReportResult();
-      return toast('Filters reset', 'i-refresh');
+      return announce('Filters reset');
     case 'mark-read':
       state.messages.forEach(m => m.unread = false);
       renderMessages();
@@ -1001,7 +1038,7 @@ $('#login-form').addEventListener('submit', (e) => {
   else clearFieldError(pass);
   if (!ok) { announce('Sign in failed. Check the highlighted fields.'); focusFirstInvalid($('#login-form')); return; }
   navigate('watchlist');
-  toast('Welcome back', 'i-check');
+  announce('Signed in to the demo');
 });
 
 $('#login-email').addEventListener('blur', () => {
@@ -1157,6 +1194,7 @@ function init() {
   renderMessages();
   renderReportSubs();
   renderReportResult();
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
   window.addEventListener('popstate', routeFromHash);
   window.addEventListener('hashchange', routeFromHash);
   const initial = currentRoute();
