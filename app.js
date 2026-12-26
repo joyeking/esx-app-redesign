@@ -161,7 +161,7 @@ function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme;
   const meta = $('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', theme === 'dark' ? '#0d1717' : '#f4f6f5');
+  if (meta) meta.setAttribute('content', theme === 'dark' ? '#003465' : '#edf7fe');
   $$('.theme-toggle').forEach(b => b.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false'));
   $$('.theme-toggle use').forEach(u => u.setAttribute('href', theme === 'dark' ? '#i-sun' : '#i-moon'));
   $$('.theme-toggle').forEach(b => b.setAttribute('aria-label', theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'));
@@ -254,7 +254,15 @@ function mark(sym) {
 }
 
 function instrument(s, picker = true) {
-  return `${mark(s.sym)}<span class="ticker"><b>${s.sym}${picker ? icon('i-chevron-down') : ''}</b><span>${s.name}</span></span>`;
+  if (!picker) {
+    const name = s.name.replace(/ Company$/, '');
+    return `${mark(s.sym)}<span class="ticker"><b>${name}</b><span>${s.sym}</span></span>`;
+  }
+  return `${mark(s.sym)}<span class="ticker"><b>${s.sym}${icon('i-chevron-down')}</b><span>${s.name}</span></span>`;
+}
+
+function priceMove(s) {
+  return `<span class="move ${s.change >= 0 ? 'up' : 'down'}">${pct(s.pct)}</span>`;
 }
 
 function favorite(sym) {
@@ -406,7 +414,7 @@ function renderSecurities() {
       <button class="security quote-grid" data-sym="${s.sym}" aria-label="${s.name}, ${s.sym}, ETB ${money(s.price)}, ${pct(s.pct)}, bid ${money(bid(s))}, ask ${money(ask(s))}, volume ${s.vol}. Open chart">
         <span class="instrument">${instrument(s, false)}</span>
         <b class="last">${money(s.price)}</b>
-        <span class="move ${s.change >= 0 ? 'up' : 'down'}">${pct(s.pct)}</span>
+        ${priceMove(s)}
         <span class="depth">${money(bid(s))}</span><span class="depth">${money(ask(s))}</span>
         <span class="vol">${money(s.vol, 0)}</span>
         <span class="trend">${sparkline(s)}</span>
@@ -844,7 +852,7 @@ function renderSymbolList() {
   const list = SECURITIES.filter(s => !q || s.sym.toLowerCase().includes(q) || s.name.toLowerCase().includes(q));
   $('#symbol-list').innerHTML = list.length ? list.map(s => `
     <button class="sym-opt" data-symbol="${s.sym}" aria-pressed="${s.sym === state.chartSymbol}">
-      ${instrument(s, false)}<b>${money(s.price)}</b>
+      ${instrument(s, false)}<span class="sym-price"><b>${money(s.price)}</b>${priceMove(s)}</span>
     </button>`).join('') : emptyBlock('No securities found', 'Try another symbol or company name.', 'i-search');
 }
 
