@@ -435,6 +435,53 @@ dialog::backdrop { background: #06191673; }
   .link:hover { text-decoration: underline; }
   .star-btn:hover svg { color: var(--gold); }
 }
+/* Quick tour and account options */
+.account-actions { margin-top: 8px; border-top: 1px solid var(--rule); }
+.account-actions button {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px;
+  color: var(--body); font-weight: 500; text-align: left;
+}
+.account-actions svg { color: var(--muted); width: 18px; height: 18px; }
+.account-actions svg:last-child { margin-left: auto; width: 16px; }
+.account-actions button:hover { color: var(--accent); }
+.guide { width: min(456px, 100% - 32px); }
+.guide .sheet-head { padding-block: 8px; }
+.guide-label { color: var(--muted); font-weight: 600; font-size: 13px; }
+.guide-preview {
+  display: grid; place-items: center; background: var(--accent-soft);
+  border-radius: 12px; min-height: 138px; padding: 16px;
+}
+.guide-sample {
+  width: min(100%, 310px); display: flex; gap: 12px; align-items: center;
+  padding: 18px 16px; color: #152421; background: white;
+  border-radius: 12px; box-shadow: 0 4px 14px #102e2b12;
+}
+.guide-sample > div { display: grid; gap: 2px; }
+.guide-sample div span { font-size: 12px; color: #52635d; }
+.guide-sample > :last-child { margin-left: auto; text-align: right; }
+.guide-sample svg { color: #09644e; }
+.guide-sample .guide-star { fill: #e5a52a; color: #b27605; }
+.guide-sample .guide-line { width: 64px; height: 28px; margin-left: auto; stroke-width: 2.3; }
+.guide h2 { font-size: 23px; letter-spacing: -.035em; margin: 22px 0 8px; }
+.guide p, .data-copy p { color: var(--body); font-size: 15px; line-height: 1.55; }
+.guide .guide-note { color: var(--muted); margin-top: 12px; font-size: 13px; }
+.guide .sheet-foot { border: 0; padding-top: 4px; }
+.guide-progress { display: flex; gap: 6px; margin-bottom: 18px; }
+.guide-progress i { flex: 1; height: 4px; border-radius: 4px; background: var(--border); }
+.guide-progress .complete { background: var(--accent); }
+.guide-actions { display: flex; gap: 12px; }
+.guide-actions .btn { flex: 1; padding-inline: 10px; }
+.data-copy p { margin-top: 6px; font-size: 14px; }
+.data-copy p + b { display: block; margin-top: 16px; }
+@media (max-width: 420px) {
+  .guide-preview { padding-inline: 10px; }
+  .guide-sample { gap: 8px; padding-inline: 12px; font-size: 13px; }
+  .guide-sample .guide-line { width: 38px; }
+}
+@media (max-width: 360px), (max-height: 540px) {
+  .guide-preview { display: none; }
+  .guide h2 { margin-top: 0; font-size: 21px; }
+}
 /* Tablet and phone */
 @media (max-width: 1199px) {
   :root { --gap: 16px; --pad: 20px; --edge: 32px; }

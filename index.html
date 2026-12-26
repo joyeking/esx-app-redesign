@@ -12,7 +12,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&amp;display=swap" rel="stylesheet" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="apple-touch-icon" href="favicon.svg" />
-  <link rel="stylesheet" href="styles.css?v=2" />
+  <link rel="stylesheet" href="styles.css?v=3" />
 </head>
 <body>
   <a class="skip-link" href="#viewport">Skip to main content</a>
@@ -76,7 +76,7 @@
         <span class="demo">Demo</span>
         <button class="icon-btn theme-toggle" aria-label="Toggle dark mode"><svg><use href="#i-moon"/></svg></button>
         <button class="icon-btn" data-open="messages" aria-label="Notifications"><svg><use href="#i-bell"/></svg></button>
-        <button class="profile" data-open="account" aria-label="Accounts and sign out">
+        <button class="profile" data-open="account" aria-label="Accounts, quick tour and demo data">
           <span class="avatar">DI</span><svg><use href="#i-chevron-down"/></svg>
         </button>
       </div>
@@ -409,9 +409,97 @@
       <div class="sheet-body" id="symbol-list"></div>
     </dialog>
 
-    <dialog class="sheet" id="sheet-account" role="dialog" aria-modal="true" aria-labelledby="sheet-account-title">
+    <dialog class="sheet guide" id="sheet-guide" aria-label="ESX quick tour">
+    <div class="sheet-head">
+      <span class="guide-label">ESX quick tour</span>
+      <button class="link" data-close id="guide-skip">Skip tour</button>
+    </div>
+    <div class="sheet-body">
+      <article>
+        <div class="guide-preview" aria-hidden="true">
+          <div class="guide-sample">
+            <img src="logos/wegagen-bank.svg" alt="" width="32" height="32">
+            <div><b>WGBX</b><span>Wegagen Bank</span></div>
+            <svg class="guide-line" viewBox="0 0 72 32"><path d="M1 29 9 20 16 23 23 13 31 17 36 15 42 19 53 7 61 10 71 2"/></svg>
+            <svg class="guide-star"><use href="#i-star"/></svg>
+          </div>
+        </div>
+        <h2>Find your first stock</h2>
+        <p>In <b>Markets</b>, search by name or symbol. Tap the star to save a favorite. Tap the company to open <b>Charts</b> and compare prices over time.</p>
+        <p class="guide-note">This demo uses sample prices and virtual money.</p>
+      </article>
+      <article hidden>
+        <div class="guide-preview" aria-hidden="true">
+          <div class="guide-sample">
+            <svg><use href="#i-trade"/></svg>
+            <div><b>Buy WGBX</b><span>2 shares × 1,110.00</span></div>
+            <div><b>2,220.00</b><span>ETB</span></div>
+          </div>
+        </div>
+        <h2>Practice a trade</h2>
+        <p>Tap <b>Trade</b> on a chart. Choose <b>Buy</b> or <b>Sell</b>, set the quantity and review the price and total. Confirm the simulated order or close the review to edit it.</p>
+        <p class="guide-note">Find confirmed orders under Trade → Orders.</p>
+      </article>
+      <article hidden>
+        <div class="guide-preview" aria-hidden="true">
+          <div class="guide-sample">
+            <svg><use href="#i-briefcase"/></svg>
+            <div><span>Portfolio value</span><b>19,980.00 ETB</b></div>
+            <svg><use href="#i-eye-off"/></svg>
+          </div>
+        </div>
+        <h2>Check your holdings</h2>
+        <p>Open <b>Portfolio</b> to see balances, holdings and returns. Use the account menu to switch accounts. In <b>Reports</b>, choose a date range and generate a sample report.</p>
+        <p class="guide-note">Tap the eye in Markets to hide your balance.</p>
+      </article>
+      <article hidden>
+        <div class="guide-preview" aria-hidden="true">
+          <div class="guide-sample">
+            <span class="avatar">DI</span>
+            <div><b>Demo Investor</b><span>Manage demo data</span></div>
+            <svg><use href="#i-shield"/></svg>
+          </div>
+        </div>
+        <h2>Manage your demo data</h2>
+        <p>Reloading resets orders, favorites and filters. This browser remembers your theme choice and whether you’ve seen the tour.</p>
+        <p class="guide-note">Tap <b>DI</b> to reset the demo or replay this tour. Use only the sample sign-in details.</p>
+      </article>
+    </div>
+    <div class="sheet-foot">
+      <div class="guide-progress" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="guide-actions">
+        <button class="btn secondary" id="guide-back">Back</button>
+        <span id="guide-step" class="sr-only" aria-live="polite"></span>
+        <button class="btn primary" id="guide-next">Next</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="sheet" id="sheet-data" aria-labelledby="data-title">
+    <div class="sheet-head">
+      <h3 id="data-title">Manage demo data</h3>
+      <button class="icon-btn" data-close aria-label="Close"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div class="sheet-body data-copy">
+      <b>This tab</b>
+      <p>Reload to discard simulated orders, favorites, form entries and filters. Signing out alone keeps your session changes.</p>
+      <b>This browser</b>
+      <p>Resetting also clears your theme choice and tour preference. The demo will reopen with the original sample data and the quick tour.</p>
+    </div>
+    <div class="sheet-foot guide-actions">
+      <button class="btn secondary" data-close>Cancel</button>
+      <button class="btn primary sell" id="reset-demo">Reset demo</button>
+    </div>
+  </dialog>
+  <dialog class="sheet" id="sheet-account" role="dialog" aria-modal="true" aria-labelledby="sheet-account-title">
       <div class="sheet-head"><h3 id="sheet-account-title">Your accounts</h3><button class="icon-btn" data-close aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
-      <div class="sheet-body" id="account-list"></div>
+      <div class="sheet-body">
+      <div id="account-list"></div>
+      <div class="account-actions">
+        <button id="replay-guide"><svg><use href="#i-info"/></svg>Quick tour<svg><use href="#i-chevron-right"/></svg></button>
+        <button data-open="data"><svg><use href="#i-shield"/></svg>Manage demo data<svg><use href="#i-chevron-right"/></svg></button>
+      </div>
+    </div>
       <div class="sheet-foot"><button class="btn danger" id="sign-out"><svg><use href="#i-logout"/></svg> Sign out</button></div>
     </dialog>
 
@@ -425,6 +513,6 @@
     <div class="sheet-foot"><button class="btn primary" id="confirm-order"></button></div>
   </dialog>
   <div class="toast-wrap" id="toast-wrap" role="status" aria-live="polite"></div>
-  <script src="app.js?v=2"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>

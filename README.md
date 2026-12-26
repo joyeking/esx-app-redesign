@@ -2,7 +2,7 @@
 
 Open `index.html` directly. The demo starts on **Markets**. Choose the profile initials to change accounts or sign out, or open `index.html#/login` to start with the sample sign-in form. Use only the supplied demo credentials.
 
-This is a front-end prototype. It has no broker connection, authentication service or live market feed. Prices, charts, portfolio balances, and reports are sample data. Orders stay in memory and disappear on reload. The theme preference is stored locally.
+This is a front-end prototype. It has no broker connection, authentication service or live market feed. Prices, charts, portfolio balances, and reports are sample data. Orders stay in memory and disappear on reload. The first visit shows a four-step quick tour. Open **DI → Quick tour** to replay it or **DI → Manage demo data** to reset the demo. Only the theme choice and tour dismissal are saved in this browser.
 
 ## Screens
 

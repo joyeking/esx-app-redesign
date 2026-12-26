@@ -162,7 +162,6 @@ function applyTheme(theme) {
   document.documentElement.style.colorScheme = theme;
   const meta = $('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', theme === 'dark' ? '#0d1717' : '#f4f6f5');
-  try { localStorage.setItem('esx-theme', theme); } catch (e) { /* storage disabled */ }
   $$('.theme-toggle').forEach(b => b.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false'));
   $$('.theme-toggle use').forEach(u => u.setAttribute('href', theme === 'dark' ? '#i-sun' : '#i-moon'));
   $$('.theme-toggle').forEach(b => b.setAttribute('aria-label', theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'));
@@ -170,6 +169,7 @@ function applyTheme(theme) {
 function toggleTheme() {
   const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   applyTheme(next);
+  try { localStorage.setItem('esx-theme', next); } catch { /* storage disabled */ }
   toast(next === 'dark' ? 'Dark mode on' : 'Light mode on', next === 'dark' ? 'i-moon' : 'i-sun');
 }
 
@@ -211,6 +211,10 @@ function navigate(name, opts = {}) {
   }
   window.scrollTo(0, 0);
   if (!opts.noFocus) focusScreen(name);
+  if (tourPending && name !== 'login') {
+    tourPending = false;
+    startGuide();
+  }
 }
 
 /* ---------------- Dialogs ---------------- */
@@ -968,6 +972,7 @@ document.addEventListener('click', e => {
       state.messages.forEach(m => m.unread = false);
       renderMessages();
       return announce('All notifications marked as read');
+    case 'replay-guide': return startGuide();
     case 'sign-out':
       if (!$('#remember').checked) $('#login-email').value = '';
       if ($('#login-password').type === 'text') $('#pw-toggle').click();
@@ -1075,9 +1080,55 @@ $('#chart-canvas').addEventListener('pointermove', e => {
 $('#chart-canvas').addEventListener('pointerleave', hideCrosshair);
 $('#chart-table-toggle').addEventListener('click', toggleChartTable);
 
+/* ---------------- First visit and demo data ---------------- */
+const guide = $('#sheet-guide');
+const pages = $$('article', guide);
+let step = 0;
+let tourPending = true;
+
+function showStep(index) {
+  step = index;
+  pages.forEach((page, i) => { page.hidden = i !== step; });
+  $$('.guide-progress i').forEach((bar, i) => bar.classList.toggle('complete', i <= step));
+  const last = step === pages.length - 1;
+  $('#guide-back').hidden = step === 0;
+  $('#guide-next').textContent = last ? 'Finish' : 'Next';
+  $('#guide-skip').textContent = last ? 'Close' : 'Skip tour';
+  $('#guide-step').textContent = `Step ${step + 1} of ${pages.length}: ${$('h2', pages[step]).textContent}`;
+  $('.sheet-body', guide).scrollTop = 0;
+}
+
+function startGuide() {
+  showStep(0);
+  openSheet('guide');
+  $('#guide-next').focus();
+}
+
+$('#guide-next').addEventListener('click', () => {
+  if (step === pages.length - 1) guide.close();
+  else showStep(step + 1);
+});
+$('#guide-back').addEventListener('click', () => {
+  showStep(step - 1);
+  if (step === 0) $('#guide-next').focus();
+});
+guide.addEventListener('close', () => {
+  try { localStorage.setItem('esx-tour-seen', '1'); } catch { /* storage disabled */ }
+});
+$('#reset-demo').addEventListener('click', () => {
+  try {
+    localStorage.removeItem('esx-theme');
+    localStorage.removeItem('esx-tour-seen');
+  } catch { /* storage disabled */ }
+  location.reload();
+});
+
 function init() {
   let saved;
-  try { saved = localStorage.getItem('esx-theme'); } catch { /* storage disabled */ }
+  try {
+    saved = localStorage.getItem('esx-theme');
+    tourPending = localStorage.getItem('esx-tour-seen') !== '1';
+  } catch { /* storage disabled */ }
   applyTheme(saved || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   // Fine curved lines echo the engraving on a banknote.
   $('#contours').innerHTML = Array.from({ length: 40 }, (_, i) =>
@@ -1103,6 +1154,7 @@ function init() {
   const initial = currentRoute();
   try { history.replaceState({ screen: initial }, '', '#/' + ROUTE[initial]); } catch { /* file preview */ }
   navigate(initial, { fromHash: true, noFocus: true });
+
   const resize = new ResizeObserver(entries => {
     for (const { target, contentRect } of entries) {
       if (!contentRect.width || !contentRect.height) continue;
