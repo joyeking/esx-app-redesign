@@ -1,8 +1,8 @@
 # ESX trading demo
 
-Open `index.html` directly. The demo starts on **Markets**. Choose the profile initials to change accounts or sign out, or open `index.html#/login` to start with the sample sign-in form. Use only the supplied demo credentials.
+Open `index.html` directly. The demo starts on **Markets**. Open **Demo** to change accounts or sign out, or open `index.html#/login` to start with the sample sign-in form. Use only the supplied demo credentials.
 
-This is a front-end prototype. It has no broker connection, authentication service or live market feed. Prices, charts, portfolio balances, and reports are sample data. Orders stay in memory and disappear on reload. The first visit shows a four-step quick tour. Open **DI → Quick tour** to replay it or **DI → Manage demo data** to reset the demo. Only the theme choice and tour dismissal are saved in this browser.
+This is a front-end prototype. It has no broker connection, authentication service or live market feed. Prices, charts, portfolio balances, and reports are sample data. Orders stay in memory and disappear on reload. The first visit shows a four-step quick tour. Open **Demo → Quick tour** to replay it or **Demo → Manage demo data** to reset the demo. Only the theme choice and tour dismissal are saved in this browser.
 
 ## Screens
 
@@ -15,7 +15,9 @@ This is a front-end prototype. It has no broker connection, authentication servi
 | `#/reports` | Select a report and date range. More filters narrows the sample records by exchange, settlement date and transaction type. Report groups share one sample dataset. |
 | `#/login` | Try sign-in validation, password visibility and the account help dialogs. |
 
-The header contains the theme, notifications and account controls. On smaller screens the five main destinations move to the bottom edge. Phone layouts put quotes first; open Charts for the detailed price graph.
+Open **Demo** for account settings and appearance. On phones, tap the search icon to filter quotes, the asset heading to switch lists, or the Trades / Volume / Value strip to switch boards. The five main destinations move to the bottom edge.
+
+The bell shows the sources of the three newest unread notifications and a count for any others. Tap the stack or bell to open the inbox. Expand one item to read it, or mark all as read. Submitting a simulated order adds a notification. Reloading restores the sample inbox. Alerts stay in this tab; there is no push service.
 
 ## Files
 

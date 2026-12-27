@@ -65,7 +65,9 @@ const state = {
   orders: [],
   fullscreen: false,
   messages: [
-    { icon: 'i-check', title: 'Order executed', text: 'A sample buy order for 18 WGBX shares was filled at ETB 975.50.', time: 'Today · 14:52', unread: true },
+    { sym: 'WGBX', title: 'WGBX · Order executed', text: 'A sample buy order for 18 WGBX shares was filled at ETB 975.50.', time: 'Today · 14:52', unread: true },
+    { sym: 'BOAX', title: 'Bank of Abyssinia · Price update', text: 'BOAX rose 0.53% to ETB 1,860.00 in the demo session.', time: 'Today · 13:40', unread: true },
+    { sym: 'TELE', title: 'Ethio Telecom · Price update', text: 'TELE fell 0.14% to ETB 410.00 in the demo session.', time: 'Today · 11:20', unread: true },
     { icon: 'i-info', title: 'Market notice', text: 'The trading session closes at 15:00 EAT. Please submit orders before close.', time: 'Today · 09:15', unread: true },
     { icon: 'i-shield', title: 'Security alert', text: 'This sample alert shows where new sign-ins would appear.', time: 'Yesterday · 18:04', unread: false },
   ],
@@ -161,8 +163,9 @@ function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme;
   const meta = $('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', theme === 'dark' ? '#003465' : '#edf7fe');
+  if (meta) meta.setAttribute('content', theme === 'dark' ? '#0c0d10' : '#f8f8fa');
   $$('.theme-toggle').forEach(b => b.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false'));
+  $('.account-actions .theme-toggle span').textContent = theme === 'dark' ? 'Light mode' : 'Dark mode';
   $$('.theme-toggle use').forEach(u => u.setAttribute('href', theme === 'dark' ? '#i-sun' : '#i-moon'));
   $$('.theme-toggle').forEach(b => b.setAttribute('aria-label', theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'));
 }
@@ -198,6 +201,7 @@ function navigate(name, opts = {}) {
   if (state.screen === 'watchlist') marketScroll = window.scrollY;
   if (name === 'login' || (name === 'watchlist' && state.screen === name)) marketScroll = 0;
   state.screen = name;
+  $('#show-search').hidden = name !== 'watchlist';
   $('#topbar').hidden = name === 'login';
   $$('.screen').forEach(s => s.classList.toggle('is-active', s.dataset.screen === name));
   $$('.tabbar-item').forEach(b => {
@@ -256,6 +260,7 @@ function openSheet(name) {
     renderSymbolList();
   }
   if (name === 'account') renderAccountList();
+  if (name === 'messages') $('#messages-list').scrollTop = 0;
   sheet.showModal();
 }
 
@@ -404,6 +409,8 @@ function renderFeature() {
 
 function renderSummary() {
   const main = $('#board').value === 'Mainboard';
+  $('.summary').classList.toggle('on-debt', !main);
+  $('.summary h2').textContent = main ? 'Market summary' : 'Debt market summary';
   $('#summary-grid').innerHTML = stat('Trades', main ? '18' : '0') +
     stat('Volume', main ? '2,430' : '0') + stat('Value (ETB)', main ? '1,598,574' : '—');
 }
@@ -800,6 +807,11 @@ function reviewOrder() {
     confirm.onclick = null;
     closeSheet();
     state.orders.unshift({ ...o, time: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) });
+    state.messages.unshift({
+      sym: o.sym, title: `${o.sym} · Order submitted`, time: `Today · ${state.orders[0].time}`, unread: true,
+      text: `Your simulated ${o.side.toLowerCase()} order for ${o.qty} ${o.sym} ${o.qty === 1 ? 'share' : 'shares'} is working. Track it in Trade under Orders.`
+    });
+    renderMessages();
     state.orderTab = 'orders';
     syncTab('order-detail', 'orders');
     renderOrderTab();
@@ -866,20 +878,43 @@ function generateReport() {
   $('#report-result').focus();
 }
 
-function renderMessages() {
-  const unread = state.messages.filter(m => m.unread).length;
-  $('#messages-list').innerHTML = state.messages.length ? state.messages.map(m => `
-    <div class="msg ${m.unread ? 'unread' : ''}">
-      <div class="msg-ico">${icon(m.icon)}</div>
-      <div class="msg-body"><b>${m.title}</b><p>${m.text}</p><time>${m.time}</time></div>
-      ${m.unread ? '<span class="msg-dot"><span class="sr-only">Unread</span></span>' : ''}
-    </div>`).join('') : `<div class="empty">${icon('i-inbox')}<b>You're all caught up</b><span>New notifications will appear here.</span></div>`;
-  $('#mark-read').disabled = !unread;
-  $('#mark-read').textContent = unread ? 'Mark all as read' : 'All caught up';
+function noticeIcon(m) {
+  return m.sym ? mark(m.sym) : icon(m.icon);
+}
+
+function updateUnread() {
+  const unread = state.messages.filter(m => m.unread);
+  const count = unread.length;
   const bell = $('[data-open="messages"]');
-  if (bell) {
-    bell.classList.toggle('has-dot', unread > 0);
-    bell.setAttribute('aria-label', 'Notifications, ' + unread + ' unread');
+  bell.classList.toggle('has-dot', count > 0);
+  bell.setAttribute('aria-label', `Notifications, ${count} unread`);
+  $('.notice-stack').innerHTML = unread.slice(0, 3).map(m =>
+    `<span class="notice-source">${noticeIcon(m)}</span>`).join('') +
+    (count > 3 ? `<span class="notice-more">+${count - 3}</span>` : '');
+  $('#mark-read').disabled = !count;
+  $('#mark-read').textContent = count ? 'Mark all as read' : 'All caught up';
+}
+
+function renderMessages() {
+  $('#messages-list').innerHTML = state.messages.map((m, i) => `
+    <button class="msg ${m.unread ? 'unread' : ''}" data-message="${i}" aria-expanded="false">
+      <span class="msg-ico">${noticeIcon(m)}</span>
+      <span class="msg-body"><b>${m.title}</b><span class="msg-text" hidden>${m.text}</span><time>${m.time}</time></span>
+      <span class="msg-dot"><span class="sr-only">Unread</span></span>
+      ${icon('i-chevron-down')}
+    </button>`).join('');
+  updateUnread();
+}
+
+function toggleMessage(button) {
+  const expanded = button.getAttribute('aria-expanded') === 'true';
+  button.setAttribute('aria-expanded', String(!expanded));
+  $('.msg-text', button).hidden = expanded;
+  const m = state.messages[button.dataset.message];
+  if (m.unread) {
+    m.unread = false;
+    button.classList.remove('unread');
+    updateUnread();
   }
 }
 
@@ -912,7 +947,7 @@ function syncTab(group, value) {
 function handleTab(group, value) {
   syncTab(group, value);
   switch (group) {
-    case 'market-segment': state.marketSegment = value; renderSecurities(); break;
+    case 'market-segment': $('#market-segment').value = state.marketSegment = value; renderSecurities(); break;
     case 'portfolio-segment': state.portfolioTab = value; renderPortfolio(); break;
     case 'preview-range': state.previewRange = value; renderFeature(); break;
     case 'chart-type': state.chartType = value; renderChart(); break;
@@ -929,7 +964,7 @@ function toggleFavorite(sym) {
   renderSecurities();
   renderChartQuote();
   const area = state.screen === 'chart' ? $('#chart-favorite') : $('#security-list');
-  const target = $(`[data-fav="${sym}"]`, area) || $('[data-fav]', area) || $('#market-search');
+  const target = $(`[data-fav="${sym}"]`, area) || $('[data-fav]', area) || ($('#market-segment').offsetWidth ? $('#market-segment') : $('#market-search'));
   target.focus({ preventScroll: true });
   if (on) target.classList.add('just-saved');
   announce((on ? 'Added ' : 'Removed ') + sym + (on ? ' to favorites' : ' from favorites'));
@@ -950,6 +985,7 @@ document.addEventListener('click', e => {
   if (!b) return;
   const d = b.dataset;
   if ('close' in d) return closeSheet();
+  if (d.message !== undefined) return toggleMessage(b);
   if (d.open) return openSheet(d.open);
   if (d.nav) {
     if (d.nav === 'chart' && state.screen === 'watchlist') {
@@ -1015,7 +1051,9 @@ document.addEventListener('click', e => {
       return announce('Filters reset');
     case 'mark-read':
       state.messages.forEach(m => m.unread = false);
-      renderMessages();
+      $$('.msg.unread').forEach(row => row.classList.remove('unread'));
+      updateUnread();
+      $('#sheet-messages [data-close]').focus({ preventScroll: true });
       return announce('All notifications marked as read');
     case 'replay-guide': return startGuide();
     case 'sign-out':
@@ -1061,17 +1099,39 @@ $('#pw-toggle').addEventListener('click', () => {
   $('#pw-toggle').setAttribute('aria-label', toShow ? 'Hide password' : 'Show password');
 });
 
-$('#market-search').addEventListener('input', e => {
-  state.search = e.target.value;
-  $('#market-search-clear').hidden = !state.search;
+$('#market-segment').addEventListener('change', e => handleTab('market-segment', e.target.value));
+
+const searchButton = $('#show-search');
+const marketSearch = $('#market-search');
+function showSearch(open) {
+  searchButton.setAttribute('aria-expanded', String(open));
+  searchButton.setAttribute('aria-label', open ? 'Close and clear search' : 'Search securities');
+  marketSearch.parentElement.classList.toggle('is-open', open);
+  if (open) marketSearch.focus();
+  else searchButton.focus({ preventScroll: true });
+}
+searchButton.addEventListener('click', () => {
+  if (searchButton.getAttribute('aria-expanded') === 'true') clearMarketSearch();
+  else showSearch(true);
+});
+marketSearch.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && searchButton.offsetWidth) {
+    e.preventDefault();
+    clearMarketSearch();
+  }
+});
+marketSearch.addEventListener('input', () => {
+  state.search = marketSearch.value;
+  if (state.search && searchButton.getAttribute('aria-expanded') === 'false') showSearch(true);
   renderSecurities();
 });
-$('#market-search-clear').addEventListener('click', () => {
-  $('#market-search').value = state.search = '';
-  $('#market-search-clear').hidden = true;
-  $('#market-search').focus();
+function clearMarketSearch() {
+  marketSearch.value = state.search = '';
   renderSecurities();
-});
+  if (searchButton.offsetWidth) showSearch(false);
+  else marketSearch.focus();
+}
+$('#market-search-clear').addEventListener('click', clearMarketSearch);
 $('#market-sort').addEventListener('change', e => {
   state.marketSort = e.target.value;
   renderSecurities();
@@ -1176,8 +1236,8 @@ function init() {
   } catch { /* storage disabled */ }
   applyTheme(saved || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   // Fine curved lines echo the engraving on a banknote.
-  $('#contours').innerHTML = Array.from({ length: 40 }, (_, i) =>
-    `<path d="M${100 + i * 4} 210 C260 ${-40 + i * 6}, 370 ${250 - i * 5}, 518 ${10 + i * 3}"/>`).join('');
+  $('#contours').innerHTML = Array.from({ length: 32 }, (_, i) =>
+    `<path d="M${66 + i * 4.5} ${225 + i * 3} C${323 + i * 2} ${246 - i * 4.5} ${290 + i * 5.8} ${38 + i * 5.2} 555 ${-33 + i * 7.1}"/>`).join('');
   $$('.ranges').forEach(group => {
     const selected = group.dataset.tabs === 'chart-range' ? state.chartRange : state.previewRange;
     group.innerHTML = Object.keys(RANGE_TEXT).map(range =>

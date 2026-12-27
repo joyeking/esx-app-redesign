@@ -3,16 +3,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#edf7fe" />
+  <meta name="theme-color" content="#f8f8fa" />
   <meta name="color-scheme" content="light dark" />
   <meta name="description" content="ESX — a refined front-end concept for the Ethiopian Securities Exchange trading app." />
   <title>ESX — Trading</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&amp;display=swap" rel="stylesheet" />
+  <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="apple-touch-icon" href="favicon.svg" />
-  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="stylesheet" href="styles.css?v=7" />
 </head>
 <body>
   <a class="skip-link" href="#viewport">Skip to main content</a>
@@ -20,8 +18,8 @@
 
   <!-- ============ Icon sprite ============ -->
   <svg class="svg-sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></symbol>
-    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M5 9a7 7 0 0 1 14 0l.8 5.2c.2 1.6-.6 2.6-2.2 2.6H6.4c-1.6 0-2.4-1-2.2-2.6L5 9ZM8.5 17a3.5 3.5 0 0 0 7 0"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.6" cy="10.6" r="8.3"/><path d="m16.7 16.7 5.1 5.1"/></symbol>
     <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.8 1-6.1L3.2 9.4l6.1-.9L12 3Z"/></symbol>
     <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
     <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
@@ -73,11 +71,14 @@
         <button class="tabbar-item" data-nav="reports"><svg><use href="#i-reports"/></svg>Reports</button>
       </nav>
       <div class="bar-actions">
-        <span class="demo">Demo</span>
+        <button class="profile" data-open="account" aria-label="Demo accounts, appearance and quick tour">
+          <span class="demo">Demo</span><span class="avatar">DI</span><svg><use href="#i-chevron-down"/></svg>
+        </button>
         <button class="icon-btn theme-toggle" aria-label="Toggle dark mode"><svg><use href="#i-moon"/></svg></button>
-        <button class="icon-btn" data-open="messages" aria-label="Notifications"><svg><use href="#i-bell"/></svg></button>
-        <button class="profile" data-open="account" aria-label="Accounts, quick tour and demo data">
-          <span class="avatar">DI</span><svg><use href="#i-chevron-down"/></svg>
+        <button class="icon-btn" id="show-search" aria-label="Search securities" aria-controls="market-search" aria-expanded="false" hidden><svg><use href="#i-search"/></svg></button>
+        <button class="notifications" data-open="messages" aria-haspopup="dialog" aria-label="Notifications">
+          <span class="notice-stack" aria-hidden="true"></span>
+          <span class="bell"><svg><use href="#i-bell"/></svg></span>
         </button>
       </div>
     </div>
@@ -164,6 +165,15 @@
 
       <section class="panel listings" aria-label="Securities">
         <div class="tools">
+          <label class="segment-picker">
+            <select id="market-segment" aria-label="Asset class">
+              <option value="equities">Equities</option>
+              <option value="bonds">Bonds</option>
+              <option value="etfs">ETFs</option>
+              <option value="favorites">Favorites</option>
+            </select>
+            <svg><use href="#i-chevron-down"/></svg>
+          </label>
           <div class="tabs" data-tabs="market-segment" aria-label="Asset class">
             <button class="tab is-active" data-value="equities">Equities</button>
             <button class="tab" data-value="bonds">Bonds</button>
@@ -174,7 +184,7 @@
             <div class="search">
               <svg><use href="#i-search"/></svg>
               <input id="market-search" type="search" placeholder="Search securities" aria-label="Search by symbol or company">
-              <button class="icon-btn" id="market-search-clear" aria-label="Clear search" hidden><svg><use href="#i-close"/></svg></button>
+              <button class="icon-btn" id="market-search-clear" aria-label="Clear search"><svg><use href="#i-close"/></svg></button>
             </div>
             <label class="sort-filter">
               <svg><use href="#i-sort"/></svg>
@@ -461,8 +471,8 @@
           </div>
         </div>
         <h2>Manage your demo data</h2>
-        <p>Reloading resets orders, favorites and filters. This browser remembers your theme choice and whether you’ve seen the tour.</p>
-        <p class="guide-note">Tap <b>DI</b> to reset the demo or replay this tour. Use only the sample sign-in details.</p>
+        <p>Reloading resets orders, notifications, favorites and filters. This browser remembers your theme choice and whether you’ve seen the tour.</p>
+        <p class="guide-note">Open the <b>Demo</b> menu to reset the demo or replay this tour. Use only the sample sign-in details.</p>
       </article>
     </div>
     <div class="sheet-foot">
@@ -482,7 +492,7 @@
     </div>
     <div class="sheet-body data-copy">
       <b>This tab</b>
-      <p>Reload to discard simulated orders, favorites, form entries and filters. Signing out alone keeps your session changes.</p>
+      <p>Reload to reset orders, notifications, favorites, form entries and filters. Signing out alone keeps your session changes.</p>
       <b>This browser</b>
       <p>Resetting also clears your theme choice and tour preference. The demo will reopen with the original sample data and the quick tour.</p>
     </div>
@@ -496,6 +506,7 @@
       <div class="sheet-body">
       <div id="account-list"></div>
       <div class="account-actions">
+        <button class="theme-toggle"><svg><use href="#i-moon"/></svg><span>Dark mode</span></button>
         <button id="replay-guide"><svg><use href="#i-info"/></svg>Quick tour<svg><use href="#i-chevron-right"/></svg></button>
         <button data-open="data"><svg><use href="#i-shield"/></svg>Manage demo data<svg><use href="#i-chevron-right"/></svg></button>
       </div>
@@ -513,6 +524,6 @@
     <div class="sheet-foot"><button class="btn primary" id="confirm-order"></button></div>
   </dialog>
   <div class="toast-wrap" id="toast-wrap" role="status" aria-live="polite"></div>
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>
