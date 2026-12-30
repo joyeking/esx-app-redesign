@@ -172,7 +172,7 @@ function applyTheme(theme) {
 function toggleTheme() {
   const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   applyTheme(next);
-  try { localStorage.setItem('esx-theme', next); } catch { /* storage disabled */ }
+  try { localStorage.setItem('esx-motion-theme', next); } catch { /* storage disabled */ }
   announce(next === 'dark' ? 'Dark mode on' : 'Light mode on');
 }
 
@@ -184,7 +184,8 @@ function toast(msg, ic = 'i-check') {
   const label = document.createElement('span');
   label.textContent = msg;
   el.appendChild(label);
-  wrap.replaceChildren(el);
+  clearToast();
+  wrap.append(el);
   setTimeout(() => {
     el.classList.add('is-out');
     setTimeout(() => el.remove(), 250);
@@ -197,7 +198,7 @@ let marketScroll = 0;
 function navigate(name, opts = {}) {
   if (state.fullscreen) exitFullscreen();
   closeSheet();
-  $('#toast-wrap').replaceChildren();
+  clearToast();
   if (state.screen === 'watchlist') marketScroll = window.scrollY;
   if (name === 'login' || (name === 'watchlist' && state.screen === name)) marketScroll = 0;
   state.screen = name;
@@ -208,7 +209,8 @@ function navigate(name, opts = {}) {
     if (b.dataset.nav === name) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   });
-  document.title = SCREEN_LABEL[name] + ' · ESX';
+  $('#tabbar').style.setProperty('--index', $$('.tabbar-item').findIndex(b => b.dataset.nav === name));
+  document.title = SCREEN_LABEL[name] + ' · ESX Motion';
   if (name === 'watchlist') renderFeature();
   if (name === 'portfolio') renderPortfolio();
   if (name === 'chart') renderChart();
@@ -218,10 +220,6 @@ function navigate(name, opts = {}) {
   }
   window.scrollTo(0, name === 'watchlist' ? marketScroll : 0);
   if (!opts.noFocus) focusScreen(name);
-  if (tourPending && name !== 'login') {
-    tourPending = false;
-    startGuide();
-  }
 }
 
 /* ---------------- Dialogs ---------------- */
@@ -464,6 +462,26 @@ function bid(s) { return s.price * .999; }
 function ask(s) { return s.price * 1.001; }
 
 /* ---------------- Portfolio ---------------- */
+function setBreakdown(open) {
+  $('#breakdown').setAttribute('aria-expanded', String(open));
+  $('#statement-detail').inert = !open;
+}
+
+function renderBreakdown(account) {
+  const rows = $('.statement-lines');
+  $('#breakdown').disabled = state.balanceHidden;
+  if (state.balanceHidden) {
+    setBreakdown(false);
+    rows.replaceChildren();
+    return;
+  }
+  rows.innerHTML = `<div class="pairs">
+    ${stat('Securities', `ETB ${money(account.holdings ? PORTFOLIO.current : 0)}`)}
+    ${stat('Cash', `ETB ${money(account.cash)}`)}
+    ${stat('Buying power', `ETB ${money(account.buying)}`)}
+  </div>`;
+}
+
 function renderPortfolio() {
   const a = ACCOUNTS[state.accountIndex];
   const positions = a.holdings ? HOLDINGS : [];
@@ -472,6 +490,7 @@ function renderPortfolio() {
   const change = a.holdings ? PORTFOLIO.gainPct : 0;
   const account = `${icon('i-wallet')}<span>${a.type.split(' · ')[1]} · ${a.id.slice(-4)}</span>${icon('i-chevron-down')}`;
   $('#order-account').innerHTML = $('#portfolio-account').innerHTML = account;
+  renderBreakdown(a);
   $('#balance-amount').innerHTML = state.balanceHidden ? '<span class="amount">••••••</span>' : priceLine(total, gain, change, 'All time');
   $('#portfolio-total').innerHTML = `<h2>Portfolio value</h2><div class="price-line">${priceLine(total, gain, change, 'All time')}</div>`;
   const history = a.holdings ? priceHistory('portfolio:all', PORTFOLIO.invested, total, 112) : [total, total];
@@ -795,17 +814,16 @@ function reviewOrder() {
   const exceedsBalance = o.side === 'Buy' ? o.qty * o.price > account.buying : o.qty > availableShares(account, o.sym);
   const warning = exceedsBalance ? `<p class="order-warning">This order exceeds your ${o.side === 'Buy' ? 'buying power' : 'available shares'}. You can still simulate it.</p>` : '';
   $('#review-title').textContent = `Review ${o.side.toLowerCase()} order`;
-  $('#review-details').innerHTML = `<div class="pairs">${stat('Account', account.id)}
+  $('#review-details').innerHTML = `${warning}<div class="pairs">${stat('Account', account.id)}
     ${stat('Security', o.sym)}${stat('Quantity', o.qty)}${stat('Order type', o.type)}
     ${stat(o.type === 'Market' ? 'Last price' : 'Limit price', money(o.price))}${o.stop ? stat('Stop price', money(o.stop)) : ''}
     ${stat('Time in force', o.tif)}${stat('Qualifier', o.qualifier)}${stat('Estimated value', 'ETB ' + money(o.qty * o.price))}</div>
-    ${warning}<p class="footnote">Demo only. This order won’t be sent to the exchange.</p>`;
+    <p class="footnote">Demo only. This order won’t be sent to the exchange.</p>`;
   const confirm = $('#confirm-order');
   confirm.textContent = `Simulate ${o.side.toLowerCase()} · ${o.sym}`;
   confirm.classList.toggle('sell', o.side === 'Sell');
   confirm.onclick = () => {
     confirm.onclick = null;
-    closeSheet();
     state.orders.unshift({ ...o, time: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) });
     state.messages.unshift({
       sym: o.sym, title: `${o.sym} · Order submitted`, time: `Today · ${state.orders[0].time}`, unread: true,
@@ -815,16 +833,36 @@ function reviewOrder() {
     state.orderTab = 'orders';
     syncTab('order-detail', 'orders');
     renderOrderTab();
-    const panel = $('#order-tab-panel');
-    const receipt = document.createElement('div');
-    receipt.className = 'order-receipt';
-    receipt.innerHTML = icon('i-check') + 'Simulated order placed';
-    panel.prepend(receipt);
-    panel.focus({ preventScroll: true });
-    receipt.scrollIntoView({ block: 'center' });
+    $('#review-title').textContent = 'Simulated order placed';
+    $('#review-details').innerHTML = `
+      <div class="trade-slip">
+        <div class="seal" aria-hidden="true">
+          <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" pathLength="1"/>
+            <path d="m13 20 5 5 10-11" pathLength="1"/></svg>
+        </div>
+        <strong>${o.side} ${o.qty} ${o.sym}</strong>
+        <span>Working · ${state.orders[0].time}</span>
+        <div class="pairs">
+          ${stat('Account', account.id)}
+          ${stat('Order type', o.type)}
+          ${stat('Estimated value', `ETB ${money(o.qty * o.price)}`)}
+        </div>
+      </div>
+      <p class="footnote">Simulation only. No order was sent to the exchange.</p>`;
+    $('#review-details').scrollTop = 0;
+    confirm.classList.remove('sell');
+    confirm.textContent = 'View orders';
+    confirm.onclick = () => {
+      closeSheet();
+      const panel = $('#order-tab-panel');
+      panel.focus({ preventScroll: true });
+      panel.scrollIntoView({ block: 'center' });
+    };
+    confirm.focus({ preventScroll: true });
     announce(`Simulated ${o.side.toLowerCase()} order placed for ${o.qty} ${o.sym}`);
   };
   openSheet('review');
+  $('#review-details').scrollTop = 0;
 }
 
 /* ---------------- Reports ---------------- */
@@ -891,8 +929,12 @@ function updateUnread() {
   $('.notice-stack').innerHTML = unread.slice(0, 3).map(m =>
     `<span class="notice-source">${noticeIcon(m)}</span>`).join('') +
     (count > 3 ? `<span class="notice-more">+${count - 3}</span>` : '');
-  $('#mark-read').disabled = !count;
-  $('#mark-read').textContent = count ? 'Mark all as read' : 'All caught up';
+  const progress = $('.read-progress');
+  const total = state.messages.length;
+  progress.style.setProperty('--remaining', total ? 100 * count / total : 0);
+  progress.classList.toggle('complete', !count);
+  $('span', progress).textContent = count ? `${count} unread · ${total - count} of ${total} read` : 'All caught up';
+  $('#mark-read').hidden = !count;
 }
 
 function renderMessages() {
@@ -941,6 +983,10 @@ function syncTab(group, value) {
     const on = t.dataset.value === value;
     t.classList.toggle('is-active', on);
     t.setAttribute('aria-pressed', String(on));
+    if (on && t.parentElement.matches('.ranges')) {
+      const choices = Object.keys(RANGE_TEXT);
+      t.parentElement.style.setProperty('--range-position', choices.indexOf(value) / (choices.length - 1));
+    }
   });
 }
 
@@ -957,7 +1003,33 @@ function handleTab(group, value) {
   }
 }
 
+// Removing a star is immediate. The timer only dismisses the shortcut to restore it.
+let undoTimer;
+function clearToast() {
+  clearInterval(undoTimer);
+  $('#toast-wrap').replaceChildren();
+}
+
+function offerRestore(sym) {
+  const el = document.createElement('div');
+  el.className = 'toast undo';
+  el.innerHTML = `<span>${sym} removed</span>
+    <button type="button" aria-label="Restore ${sym} to favorites">Undo <b aria-hidden="true">8</b></button>`;
+  $('#toast-wrap').append(el);
+  $('button', el).onclick = () => {
+    if (!state.favorites.has(sym)) toggleFavorite(sym);
+    else clearToast();
+  };
+  let left = 8;
+  undoTimer = setInterval(() => {
+    if (document.hidden || el.matches(':focus-within') || (matchMedia('(hover: hover)').matches && el.matches(':hover'))) return;
+    if (--left === 0) clearToast();
+    else $('b', el).textContent = left;
+  }, 1000);
+}
+
 function toggleFavorite(sym) {
+  clearToast();
   const on = !state.favorites.has(sym);
   if (on) state.favorites.add(sym);
   else state.favorites.delete(sym);
@@ -967,6 +1039,7 @@ function toggleFavorite(sym) {
   const target = $(`[data-fav="${sym}"]`, area) || $('[data-fav]', area) || ($('#market-segment').offsetWidth ? $('#market-segment') : $('#market-search'));
   target.focus({ preventScroll: true });
   if (on) target.classList.add('just-saved');
+  else offerRestore(sym);
   announce((on ? 'Added ' : 'Removed ') + sym + (on ? ' to favorites' : ' from favorites'));
 }
 
@@ -1031,6 +1104,7 @@ document.addEventListener('click', e => {
     return;
   }
   switch (b.id) {
+    case 'breakdown': return setBreakdown(b.getAttribute('aria-expanded') !== 'true');
     case 'balance-toggle':
       state.balanceHidden = !state.balanceHidden;
       b.setAttribute('aria-pressed', String(state.balanceHidden));
@@ -1189,7 +1263,7 @@ $('#chart-table-toggle').addEventListener('click', toggleChartTable);
 const guide = $('#sheet-guide');
 const pages = $$('article', guide);
 let step = 0;
-let tourPending = true;
+
 
 function showStep(index) {
   step = index;
@@ -1217,13 +1291,9 @@ $('#guide-back').addEventListener('click', () => {
   showStep(step - 1);
   if (step === 0) $('#guide-next').focus();
 });
-guide.addEventListener('close', () => {
-  try { localStorage.setItem('esx-tour-seen', '1'); } catch { /* storage disabled */ }
-});
 $('#reset-demo').addEventListener('click', () => {
   try {
-    localStorage.removeItem('esx-theme');
-    localStorage.removeItem('esx-tour-seen');
+    localStorage.removeItem('esx-motion-theme');
   } catch { /* storage disabled */ }
   location.reload();
 });
@@ -1231,10 +1301,9 @@ $('#reset-demo').addEventListener('click', () => {
 function init() {
   let saved;
   try {
-    saved = localStorage.getItem('esx-theme');
-    tourPending = localStorage.getItem('esx-tour-seen') !== '1';
+    saved = localStorage.getItem('esx-motion-theme');
   } catch { /* storage disabled */ }
-  applyTheme(saved || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  applyTheme(saved || 'light');
   // Fine curved lines echo the engraving on a banknote.
   $('#contours').innerHTML = Array.from({ length: 32 }, (_, i) =>
     `<path d="M${66 + i * 4.5} ${225 + i * 3} C${323 + i * 2} ${246 - i * 4.5} ${290 + i * 5.8} ${38 + i * 5.2} 555 ${-33 + i * 7.1}"/>`).join('');

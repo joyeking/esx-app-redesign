@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 220" fill="none">
+  <title>Addis Ababa · skyline engraving</title>
+  <defs>
+    <pattern id="hatch" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+      <path d="M0 0V3" stroke="#95eaff" stroke-width="1.15"/>
+    </pattern>
+    <pattern id="floor" width="10" height="4" patternUnits="userSpaceOnUse">
+      <path d="M0 0H10" stroke="#a5dcff" stroke-width="1.6"/>
+    </pattern>
+    <pattern id="grid" width="5" height="6" patternUnits="userSpaceOnUse">
+      <path d="M0 6V0H5" stroke="#8bcfff" stroke-width=".8"/>
+    </pattern>
+    <radialGradient id="sun">
+      <stop stop-color="#c9f2ff" stop-opacity=".46"/>
+      <stop offset="1" stop-color="#89ddff" stop-opacity=".12"/>
+    </radialGradient>
+    <path id="ridge" d="M-10 150L24 140 45 143 62 135 86 132 110 119 116 120 135 110 151 114 185 99 205 102 215 99 246 109 264 103 290 108"/>
+    <path id="spire" d="M151 174V75L163 53V32L178 20V174Z"/>
+    <path id="curve" d="M-20 202Q65 131 173 183T316 164"/>
+    <g id="waves">
+      <use href="#curve"/><use href="#curve" y="3"/><use href="#curve" y="6"/><use href="#curve" y="9"/>
+    </g>
+  </defs>
+  <circle cx="175" cy="106" r="76" fill="url(#sun)"/>
+  <g stroke="#a9edff" opacity=".42" stroke-width=".65">
+    <circle cx="175" cy="106" r="76"/><circle cx="175" cy="106" r="80"/>
+    <circle cx="175" cy="106" r="84"/><circle cx="175" cy="106" r="88"/>
+    <circle cx="175" cy="106" r="92"/><circle cx="175" cy="106" r="96"/>
+    <use href="#ridge"/><use href="#ridge" y="3"/><use href="#ridge" y="6"/><use href="#ridge" y="9"/>
+    <use href="#ridge" y="12"/><use href="#ridge" y="15"/><use href="#ridge" y="18"/>
+  </g>
+  <g stroke="#a5e3ff" stroke-width=".85" stroke-linejoin="round">
+    <path fill="#175aab" d="M35 184V154H56V139H75V163H90V122H120V164H135V143H194V151H236V112H254V123H267V137H281V210Z"/>
+    <path fill="url(#grid)" d="M35 184V154H56V139H75V163H90V122H120V164H135V143H194V151H236V112H254V123H267V137H281V210Z"/>
+    <path d="M80 166V118Q94 95 116 92V164" fill="#154990"/>
+    <path d="M80 166V118Q94 95 116 92V164" fill="url(#floor)"/>
+    <path d="M81 118L114 104M85 113V162M91 107V162M97 102V162M103 98V162M109 95V162"/>
+    <path d="M53 173Q73 146 131 148L149 165V177H53Z" fill="#174b94"/>
+    <path d="M53 173Q73 146 131 148L149 165V177H53Z" fill="url(#hatch)"/>
+    <use href="#spire" fill="#15468a"/><use href="#spire" fill="url(#floor)"/>
+    <path d="M178 20L192 32V53L204 75V181L178 174Z" fill="#0b3a7f"/>
+    <path d="M178 20L192 32V53L204 75V181L178 174Z" fill="url(#hatch)"/>
+    <path d="M178 20V9M173 24V172M168 28V172M163 52V173M157 64V173M183 24V175M188 29V176M193 54V176M199 66V177"/>
+    <path d="M146 172V80L151 75V174M204 75L209 80V181M151 77L178 68 204 77M151 116L178 111 204 116M151 119L178 114 204 119"/>
+    <path d="M200 186V129L224 118 241 130V199M224 118V194" fill="#124488"/>
+    <path d="M200 186V129L224 118V194M224 142L241 149V197" fill="url(#grid)"/>
+    <path d="M112 183V135L131 123 143 133V186M131 123V177" fill="#13519b"/>
+    <path d="M112 183V135L131 123V177" fill="url(#floor)"/>
+  </g>
+  <path d="M-20 202Q65 131 173 183T316 164V225H0Z" fill="#0b4597"/>
+  <g stroke="#8ee8ff" stroke-width=".7" opacity=".8">
+    <use href="#waves"/><use href="#waves" y="12"/><use href="#waves" y="24"/><use href="#waves" y="36"/><use href="#waves" y="48"/>
+  </g>
+</svg>
